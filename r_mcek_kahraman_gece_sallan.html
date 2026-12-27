@@ -1,0 +1,1879 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Örümcek Kahraman: Gece Sallanışı</title>
+    <style>
+        /* =========================================================
+           GENEL STİLLER & TEMA DEĞİŞKENLERİ (Sıfır Harici Bağımlılık)
+           ========================================================= */
+        :root {
+            --bg-dark: #070b19;
+            --panel-bg: rgba(11, 17, 36, 0.78);
+            --panel-border: rgba(56, 189, 248, 0.28);
+            --accent-red: #f43f5e;
+            --accent-blue: #38bdf8;
+            --accent-gold: #fbbf24;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            touch-action: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+
+        /* =========================================================
+           OYUN İÇİ HUD (ÜST VE ALT GÖSTERGELER)
+           ========================================================= */
+        .hud {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: clamp(10px, 2vw, 20px);
+            z-index: 10;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .hud-stats {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .stat-pill {
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+            padding: 6px 14px;
+            display: flex;
+            flex-direction: column;
+            min-width: 78px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .stat-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            font-weight: 700;
+        }
+
+        .stat-value {
+            font-size: clamp(16px, 2.5vw, 22px);
+            font-weight: 800;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-value.score { color: #38bdf8; }
+        .stat-value.best { color: var(--accent-gold); }
+        .stat-value.dist { color: #e2e8f0; }
+
+        .combo-badge {
+            background: linear-gradient(135deg, #f43f5e, #fb923c);
+            color: #fff;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-weight: 900;
+            font-size: clamp(14px, 2.2vw, 18px);
+            box-shadow: 0 0 18px rgba(244, 63, 94, 0.55);
+            transform: scale(0.95);
+            transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s;
+            opacity: 0;
+        }
+
+        .combo-badge.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .combo-badge.pop {
+            transform: scale(1.22);
+        }
+
+        .hud-controls {
+            display: flex;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .icon-btn {
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            color: var(--text-main);
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: transform 0.15s, border-color 0.2s, background 0.2s;
+        }
+
+        .icon-btn:hover {
+            border-color: var(--accent-blue);
+            background: rgba(30, 41, 59, 0.9);
+        }
+
+        .icon-btn:active {
+            transform: scale(0.94);
+        }
+
+        /* Alt HUD: ATIL (Web Zip) Şarj Çubuğu ve Mobil Buton */
+        .hud-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 12px;
+        }
+
+        .zip-meter {
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+            padding: 8px 12px;
+            width: min(220px, 52vw);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .zip-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            margin-bottom: 5px;
+            color: #bae6fd;
+        }
+
+        .zip-bar-track {
+            width: 100%;
+            height: 9px;
+            background: rgba(15, 23, 42, 0.9);
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .zip-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #06b6d4, #38bdf8, #f43f5e);
+            border-radius: 999px;
+            transition: width 0.08s linear;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
+        }
+
+        .zip-action-btn {
+            pointer-events: auto;
+            background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
+            color: #fff;
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 16px;
+            padding: 12px 22px;
+            font-size: 15px;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(244, 63, 94, 0.45);
+            transition: transform 0.12s, opacity 0.2s, filter 0.2s;
+        }
+
+        .zip-action-btn:active {
+            transform: scale(0.92);
+        }
+
+        .zip-action-btn.cooldown {
+            opacity: 0.48;
+            filter: grayscale(0.5);
+            box-shadow: none;
+        }
+
+        /* =========================================================
+           OVERLAY MENÜLER (BAŞLANGIÇ, DURAKLAT, OYUN SONU)
+           ========================================================= */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(2, 6, 23, 0.48);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            z-index: 30;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay.hidden {
+            display: none;
+        }
+
+        .menu-card {
+            width: min(440px, 100%);
+            background: rgba(11, 17, 36, 0.86);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 26px;
+            padding: clamp(20px, 4vw, 30px);
+            text-align: center;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 40px rgba(244, 63, 94, 0.15);
+            animation: cardPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes cardPop {
+            from { opacity: 0; transform: translateY(16px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .game-title {
+            font-size: clamp(26px, 5vw, 36px);
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            line-height: 1.08;
+            background: linear-gradient(135deg, #ffffff 0%, #38bdf8 55%, #f43f5e 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 6px;
+        }
+
+        .game-subtitle {
+            font-size: 13px;
+            color: #cbd5e1;
+            margin-bottom: 18px;
+        }
+
+        .option-group {
+            margin-bottom: 14px;
+            text-align: left;
+        }
+
+        .option-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            text-align: center;
+        }
+
+        .segmented {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .seg-btn {
+            background: rgba(30, 41, 59, 0.75);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #e2e8f0;
+            border-radius: 12px;
+            padding: 9px 6px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .seg-btn:hover {
+            border-color: var(--accent-blue);
+        }
+
+        .seg-btn.active {
+            background: linear-gradient(135deg, rgba(244, 63, 94, 0.3), rgba(56, 189, 248, 0.3));
+            border-color: #38bdf8;
+            color: #fff;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+        }
+
+        .tips-box {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 10px 12px;
+            font-size: 12px;
+            color: #cbd5e1;
+            line-height: 1.5;
+            margin-bottom: 18px;
+        }
+
+        .tips-box strong {
+            color: #38bdf8;
+        }
+
+        .primary-btn {
+            width: 100%;
+            border: none;
+            border-radius: 16px;
+            padding: 14px 24px;
+            font-size: 17px;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            color: #fff;
+            background: linear-gradient(135deg, #f43f5e 0%, #e11d48 50%, #2563eb 100%);
+            background-size: 180% 180%;
+            cursor: pointer;
+            box-shadow: 0 10px 28px rgba(244, 63, 94, 0.42);
+            transition: transform 0.15s, box-shadow 0.2s, background-position 0.3s;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            background-position: right center;
+            box-shadow: 0 14px 34px rgba(56, 189, 248, 0.42);
+        }
+
+        .primary-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .secondary-btn {
+            width: 100%;
+            margin-top: 10px;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 14px;
+            padding: 11px 20px;
+            font-size: 14px;
+            font-weight: 700;
+            color: #f1f5f9;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+        }
+
+        .secondary-btn:hover {
+            border-color: var(--accent-blue);
+            background: rgba(51, 65, 85, 0.9);
+        }
+
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 14px 0 18px;
+        }
+
+        .result-card {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 14px;
+            padding: 10px;
+        }
+
+        .record-banner {
+            display: inline-block;
+            background: linear-gradient(90deg, #f59e0b, #fbbf24);
+            color: #0f172a;
+            font-size: 12px;
+            font-weight: 900;
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 10px;
+            box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
+        }
+
+        .record-banner.hidden {
+            display: none;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Tam Ekran Oyun Kanvası -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Oyun İçi Arayüz (HUD) -->
+    <div id="hud" class="hud hidden">
+        <div class="hud-top">
+            <div class="hud-stats">
+                <div class="stat-pill">
+                    <span class="stat-label">Skor</span>
+                    <span id="hudScore" class="stat-value score">0</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Mesafe</span>
+                    <span id="hudDist" class="stat-value dist">0 m</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">En Yüksek</span>
+                    <span id="hudBest" class="stat-value best">0</span>
+                </div>
+                <div id="comboBadge" class="combo-badge">x1 KOMBO</div>
+            </div>
+
+            <div class="hud-controls">
+                <button id="hudSoundBtn" class="icon-btn" title="Sesi Aç / Kapa">
+                    <span id="hudSoundIcon">🔊</span>
+                </button>
+                <button id="hudPauseBtn" class="icon-btn" title="Duraklat (P / Esc)">
+                    <span>⏸</span> <span>Duraklat</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="hud-bottom">
+            <div class="zip-meter">
+                <div class="zip-header">
+                    <span>ATIL (WEB ZIP)</span>
+                    <span id="zipStatus">HAZIR</span>
+                </div>
+                <div class="zip-bar-track">
+                    <div id="zipBarFill" class="zip-bar-fill"></div>
+                </div>
+            </div>
+
+            <button id="zipActionBtn" class="zip-action-btn">ATIL ⚡</button>
+        </div>
+    </div>
+
+    <!-- Başlangıç / Ana Menü -->
+    <div id="menuOverlay" class="overlay">
+        <div class="menu-card">
+            <h1 class="game-title">Örümcek Kahraman:<br>Gece Sallanışı</h1>
+            <p class="game-subtitle">Gökdelenler arasında ağ at, sallan, atıl ve rekor kır!</p>
+
+            <div class="option-group">
+                <span class="option-label">Zorluk Seviyesi</span>
+                <div class="segmented" id="difficultySelector">
+                    <button class="seg-btn" data-value="easy">Kolay</button>
+                    <button class="seg-btn active" data-value="medium">Orta</button>
+                    <button class="seg-btn" data-value="hard">Zor</button>
+                </div>
+            </div>
+
+            <div class="option-group">
+                <span class="option-label">Gökyüzü Teması</span>
+                <div class="segmented" id="themeSelector">
+                    <button class="seg-btn active" data-value="night">Gece</button>
+                    <button class="seg-btn" data-value="sunset">Gün Batımı</button>
+                    <button class="seg-btn" data-value="dawn">Şafak</button>
+                </div>
+            </div>
+
+            <div class="tips-box">
+                <strong>Ağ At / Sallan:</strong> Sol Tık, Boşluk (Space) veya Ekrana Basılı Tut<br>
+                <strong>Hızlı Atıl (Web Zip):</strong> W, ↑, Shift veya <strong>ATIL</strong> butonu<br>
+                <strong>Duraklat:</strong> P veya Esc
+            </div>
+
+            <button id="playBtn" class="primary-btn">OYNA</button>
+        </div>
+    </div>
+
+    <!-- Duraklatma Menüsü -->
+    <div id="pauseOverlay" class="overlay hidden">
+        <div class="menu-card">
+            <h2 class="game-title" style="font-size: 28px;">Oyun Duraklatıldı</h2>
+            <p class="game-subtitle">Ayarları değiştirebilir veya devam edebilirsin.</p>
+
+            <div class="option-group">
+                <span class="option-label">Gökyüzü Teması</span>
+                <div class="segmented" id="pauseThemeSelector">
+                    <button class="seg-btn active" data-value="night">Gece</button>
+                    <button class="seg-btn" data-value="sunset">Gün Batımı</button>
+                    <button class="seg-btn" data-value="dawn">Şafak</button>
+                </div>
+            </div>
+
+            <button id="resumeBtn" class="primary-btn">DEVAM ET</button>
+            <button id="pauseRestartBtn" class="secondary-btn">Yeniden Başla</button>
+            <button id="pauseMenuBtn" class="secondary-btn">Ana Menü</button>
+        </div>
+    </div>
+
+    <!-- Oyun Sonu Ekranı -->
+    <div id="gameOverOverlay" class="overlay hidden">
+        <div class="menu-card">
+            <div id="newRecordBanner" class="record-banner hidden">🎉 YENİ REKOR!</div>
+            <h2 id="gameOverTitle" class="game-title" style="font-size: 28px;">Oyun Bitti</h2>
+            <p id="gameOverReason" class="game-subtitle">Sisli sokaklara düştün!</p>
+
+            <div class="result-grid">
+                <div class="result-card">
+                    <div class="stat-label">Skor</div>
+                    <div id="resScore" class="stat-value score">0</div>
+                </div>
+                <div class="result-card">
+                    <div class="stat-label">En Yüksek</div>
+                    <div id="resBest" class="stat-value best">0</div>
+                </div>
+                <div class="result-card">
+                    <div class="stat-label">Mesafe</div>
+                    <div id="resDist" class="stat-value dist">0 m</div>
+                </div>
+                <div class="result-card">
+                    <div class="stat-label">Maks. Kombo</div>
+                    <div id="resCombo" class="stat-value" style="color: #fb7185;">x1</div>
+                </div>
+            </div>
+
+            <button id="retryBtn" class="primary-btn">TEKRAR OYNA</button>
+            <button id="menuBtn" class="secondary-btn">MENÜ</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * ÖRÜMCEK KAHRAMAN: GECE SALLANIŞI
+         * Sıfır harici bağımlılıklı, tek dosyalı HTML5 Canvas 2B Ağ Atma Oyunu
+         * =====================================================================
+         */
+        (() => {
+            'use strict';
+
+            /* ---------------------------------------------------------
+               1. TEMA VE ZORLUK YAPILANDIRMALARI
+               --------------------------------------------------------- */
+            const THEMES = {
+                night: {
+                    skyTop: '#040714',
+                    skyMid: '#0d1636',
+                    skyBot: '#1d1145',
+                    celestialColor: '#fef9c3',
+                    celestialGlow: 'rgba(254, 249, 195, 0.35)',
+                    starsAlpha: 1,
+                    cloudsAlpha: 0.14,
+                    cloudColor: '#60a5fa',
+                    farBldg: '#0a1026',
+                    midBldg: '#111938',
+                    nearBldg: '#070b1a',
+                    windowColors: ['#38bdf8', '#f472b6', '#fde047', '#a78bfa'],
+                    fogColor: 'rgba(13, 22, 54, 0.92)',
+                    webColor: '#f8fafc',
+                    ringColor: '#38bdf8',
+                    accentGlow: '#f43f5e'
+                },
+                sunset: {
+                    skyTop: '#2a0c4e',
+                    skyMid: '#9d2b57',
+                    skyBot: '#f97316',
+                    celestialColor: '#fed7aa',
+                    celestialGlow: 'rgba(251, 146, 60, 0.55)',
+                    starsAlpha: 0.3,
+                    cloudsAlpha: 0.32,
+                    cloudColor: '#fda4af',
+                    farBldg: '#281138',
+                    midBldg: '#1e0e2e',
+                    nearBldg: '#11071c',
+                    windowColors: ['#fbbf24', '#fb7185', '#fef08a', '#38bdf8'],
+                    fogColor: 'rgba(157, 43, 87, 0.85)',
+                    webColor: '#fff7ed',
+                    ringColor: '#fbbf24',
+                    accentGlow: '#fb923c'
+                },
+                dawn: {
+                    skyTop: '#1e3a8a',
+                    skyMid: '#6366f1',
+                    skyBot: '#fbcfe8',
+                    celestialColor: '#ffffff',
+                    celestialGlow: 'rgba(255, 255, 255, 0.6)',
+                    starsAlpha: 0.15,
+                    cloudsAlpha: 0.45,
+                    cloudColor: '#f8fafc',
+                    farBldg: '#334155',
+                    midBldg: '#1e293b',
+                    nearBldg: '#0f172a',
+                    windowColors: ['#bae6fd', '#fef08a', '#e2e8f0', '#7dd3fc'],
+                    fogColor: 'rgba(199, 210, 254, 0.78)',
+                    webColor: '#ffffff',
+                    ringColor: '#2dd4bf',
+                    accentGlow: '#f43f5e'
+                }
+            };
+
+            const DIFFICULTY = {
+                easy: {
+                    gravity: 780,
+                    baseSpeed: 290,
+                    anchorSpacing: 260,
+                    droneStartDist: 220,
+                    droneChance: 0.32,
+                    zipCooldown: 2.2
+                },
+                medium: {
+                    gravity: 920,
+                    baseSpeed: 340,
+                    anchorSpacing: 300,
+                    droneStartDist: 140,
+                    droneChance: 0.5,
+                    zipCooldown: 2.7
+                },
+                hard: {
+                    gravity: 1060,
+                    baseSpeed: 390,
+                    anchorSpacing: 340,
+                    droneStartDist: 90,
+                    droneChance: 0.7,
+                    zipCooldown: 3.1
+                }
+            };
+
+            /* ---------------------------------------------------------
+               2. WEB AUDIO API - SENTEZLENMİŞ SES MOTORU
+               --------------------------------------------------------- */
+            class SoundEngine {
+                constructor() {
+                    this.ctx = null;
+                    this.enabled = true;
+                }
+
+                unlock() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                }
+
+                toggle() {
+                    this.enabled = !this.enabled;
+                    return this.enabled;
+                }
+
+                // Ağ fırlatma ("thwip") sesi
+                playThwip() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(920, now);
+                    osc.frequency.exponentialRampToValueAtTime(210, now + 0.085);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                }
+
+                // Sallanma bırakma / rüzgar fırlayışı
+                playRelease() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+                    gain.gain.setValueAtTime(0.07, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                }
+
+                // Enerji küresi toplama (kombo ile incelen tını)
+                playOrb(combo) {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const baseFreq = Math.min(1040, 480 + combo * 42);
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(baseFreq, now);
+                    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.35, now + 0.11);
+                    gain.gain.setValueAtTime(0.13, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.17);
+                }
+
+                // Neon hız halkası geçiş sesi
+                playRing() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now + i * 0.035);
+                        gain.gain.setValueAtTime(0.09, now + i * 0.035);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.035 + 0.14);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + i * 0.035);
+                        osc.stop(now + i * 0.035 + 0.15);
+                    });
+                }
+
+                // Web Zip (Hızlı Atılma) sesi
+                playZip() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(980, now + 0.14);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                }
+
+                // Oyun sonu efekti
+                playGameOver() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(240, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.42);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.46);
+                }
+            }
+
+            /* ---------------------------------------------------------
+               3. DOM ELEMANLARI VE OYUN DEĞİŞKENLERİ
+               --------------------------------------------------------- */
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+
+            const hud = document.getElementById('hud');
+            const hudScore = document.getElementById('hudScore');
+            const hudDist = document.getElementById('hudDist');
+            const hudBest = document.getElementById('hudBest');
+            const comboBadge = document.getElementById('comboBadge');
+            const zipBarFill = document.getElementById('zipBarFill');
+            const zipStatus = document.getElementById('zipStatus');
+            const zipActionBtn = document.getElementById('zipActionBtn');
+            const hudSoundBtn = document.getElementById('hudSoundBtn');
+            const hudSoundIcon = document.getElementById('hudSoundIcon');
+            const hudPauseBtn = document.getElementById('hudPauseBtn');
+
+            const menuOverlay = document.getElementById('menuOverlay');
+            const pauseOverlay = document.getElementById('pauseOverlay');
+            const gameOverOverlay = document.getElementById('gameOverOverlay');
+            const newRecordBanner = document.getElementById('newRecordBanner');
+            const gameOverReason = document.getElementById('gameOverReason');
+            const resScore = document.getElementById('resScore');
+            const resBest = document.getElementById('resBest');
+            const resDist = document.getElementById('resDist');
+            const resCombo = document.getElementById('resCombo');
+
+            const sound = new SoundEngine();
+
+            let width = window.innerWidth;
+            let height = window.innerHeight;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            let currentTheme = localStorage.getItem('spider_theme') || 'night';
+            let currentDiff = localStorage.getItem('spider_diff') || 'medium';
+            let highScore = Number(localStorage.getItem('spider_highscore')) || 0;
+
+            let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+            let lastTime = 0;
+            let worldTime = 0;
+            let shakeTime = 0;
+            let shakeMagnitude = 0;
+
+            // Kamera ve Skor
+            let camX = 0;
+            let score = 0;
+            let distance = 0;
+            let combo = 1;
+            let maxCombo = 1;
+            let comboTimer = 0;
+            let startX = 160;
+            let isHoldingInput = false;
+
+            // Kahraman (Oyuncu) Nesnesi
+            const hero = {
+                x: 160,
+                y: 260,
+                vx: 320,
+                vy: -80,
+                radius: 16,
+                swinging: false,
+                anchor: null,
+                ropeLen: 0,
+                webAnim: 0,
+                zipTimer: 0,
+                zipCooldownLeft: 0,
+                trail: [],
+                poseAngle: 0
+            };
+
+            // Dünya Nesneleri
+            let stars = [];
+            let clouds = [];
+            let farBuildings = [];
+            let midBuildings = [];
+            let nearBuildings = [];
+            let anchors = [];
+            let orbs = [];
+            let rings = [];
+            let drones = [];
+            let particles = [];
+            let floatingTexts = [];
+            let windLines = [];
+            let nextAnchorX = 0;
+
+            /* ---------------------------------------------------------
+               4. YARDIMCI FONKSİYONLAR VE BOYUTLANDIRMA
+               --------------------------------------------------------- */
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            function initAtmosphere() {
+                stars = [];
+                for (let i = 0; i < 90; i++) {
+                    stars.push({
+                        x: Math.random(),
+                        y: Math.random() * 0.62,
+                        size: 0.8 + Math.random() * 1.8,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+
+                clouds = [];
+                for (let i = 0; i < 10; i++) {
+                    clouds.push({
+                        x: Math.random() * width * 1.5,
+                        y: height * (0.1 + Math.random() * 0.35),
+                        w: 110 + Math.random() * 180,
+                        h: 28 + Math.random() * 34,
+                        speed: 10 + Math.random() * 18
+                    });
+                }
+
+                windLines = [];
+                for (let i = 0; i < 20; i++) {
+                    windLines.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        len: 40 + Math.random() * 80,
+                        alpha: 0.1 + Math.random() * 0.25
+                    });
+                }
+            }
+
+            function generateCityLayer(arr, minW, maxW, minH, maxH) {
+                arr.length = 0;
+                let x = -200;
+                while (x < width + 1200) {
+                    const w = minW + Math.random() * (maxW - minW);
+                    const h = minH + Math.random() * (maxH - minH);
+                    const detail = Math.random(); // Su deposu / anten / vinç
+                    arr.push({ x, w, h, detail, seed: Math.floor(Math.random() * 1000) });
+                    x += w + (4 + Math.random() * 18);
+                }
+            }
+
+            function resetWorld() {
+                const cfg = DIFFICULTY[currentDiff];
+                score = 0;
+                distance = 0;
+                combo = 1;
+                maxCombo = 1;
+                comboTimer = 0;
+                shakeTime = 0;
+                isHoldingInput = false;
+
+                hero.x = startX;
+                hero.y = height * 0.42;
+                hero.vx = cfg.baseSpeed;
+                hero.vy = -120;
+                hero.swinging = false;
+                hero.anchor = null;
+                hero.webAnim = 0;
+                hero.zipTimer = 0;
+                hero.zipCooldownLeft = 0;
+                hero.trail = [];
+
+                camX = hero.x - width * 0.28;
+
+                anchors = [];
+                orbs = [];
+                rings = [];
+                drones = [];
+                particles = [];
+                floatingTexts = [];
+
+                generateCityLayer(farBuildings, 55, 110, height * 0.28, height * 0.52);
+                generateCityLayer(midBuildings, 75, 135, height * 0.22, height * 0.46);
+                generateCityLayer(nearBuildings, 95, 165, height * 0.14, height * 0.3);
+
+                // İlk güvenli çapa noktaları
+                nextAnchorX = startX + 120;
+                for (let i = 0; i < 12; i++) {
+                    spawnNextSegment();
+                }
+
+                updateHud();
+            }
+
+            function spawnNextSegment() {
+                const cfg = DIFFICULTY[currentDiff];
+                const spacing = cfg.anchorSpacing * (0.88 + Math.random() * 0.28);
+                const y = height * (0.14 + Math.random() * 0.16);
+                const anchor = {
+                    x: nextAnchorX,
+                    y,
+                    used: false,
+                    pulse: Math.random() * Math.PI * 2
+                };
+                anchors.push(anchor);
+
+                // Çapalar arası Altın Enerji Küreleri
+                const orbY = height * (0.36 + Math.random() * 0.22);
+                orbs.push({
+                    x: nextAnchorX - spacing * 0.48,
+                    y: orbY,
+                    collected: false,
+                    phase: Math.random() * Math.PI * 2
+                });
+
+                // Belirli aralıklarla Neon Hız Halkası
+                if (Math.random() < 0.38) {
+                    rings.push({
+                        x: nextAnchorX + spacing * 0.42,
+                        y: height * (0.32 + Math.random() * 0.25),
+                        radius: 36,
+                        passed: false
+                    });
+                }
+
+                // Belli bir mesafeden sonra Devriye Dronu
+                const segDistM = Math.max(0, Math.floor((nextAnchorX - startX) / 14));
+                if (segDistM > cfg.droneStartDist && Math.random() < cfg.droneChance) {
+                    drones.push({
+                        x: nextAnchorX + spacing * 0.25,
+                        y: height * (0.35 + Math.random() * 0.28),
+                        baseY: height * (0.35 + Math.random() * 0.28),
+                        amp: 30 + Math.random() * 45,
+                        speed: 1.8 + Math.random() * 1.4,
+                        phase: Math.random() * Math.PI * 2,
+                        radius: 19
+                    });
+                }
+
+                nextAnchorX += spacing;
+            }
+
+            function spawnParticles(x, y, color, count = 12, speedMin = 60, speedMax = 240) {
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const spd = speedMin + Math.random() * (speedMax - speedMin);
+                    particles.push({
+                        x, y,
+                        vx: Math.cos(angle) * spd,
+                        vy: Math.sin(angle) * spd,
+                        life: 0.4 + Math.random() * 0.35,
+                        maxLife: 0.75,
+                        size: 2.5 + Math.random() * 4,
+                        color
+                    });
+                }
+            }
+
+            function spawnFloatingText(x, y, text, color = '#fbbf24') {
+                floatingTexts.push({
+                    x, y, text, color,
+                    vy: -65,
+                    life: 0.85,
+                    maxLife: 0.85
+                });
+            }
+
+            function triggerShake(mag, duration) {
+                shakeMagnitude = mag;
+                shakeTime = duration;
+            }
+
+            /* ---------------------------------------------------------
+               5. AĞ ATMA (SWING) VE ATILMA (WEB ZIP) MEKANİKLERİ
+               --------------------------------------------------------- */
+            function findBestAnchor() {
+                let best = null;
+                let bestScore = Infinity;
+                for (const a of anchors) {
+                    const dx = a.x - hero.x;
+                    // İleride veya tam üstte olan uygun çapa noktalarını ara
+                    if (dx > -40 && dx < 460 && a.y < hero.y + 40) {
+                        const idealDx = 150;
+                        const distScore = Math.abs(dx - idealDx) + Math.abs(a.y - height * 0.2) * 0.4;
+                        if (distScore < bestScore) {
+                            bestScore = distScore;
+                            best = a;
+                        }
+                    }
+                }
+                return best;
+            }
+
+            function attachWeb() {
+                if (gameState !== 'playing') return;
+                const target = findBestAnchor();
+                if (!target) return;
+
+                hero.swinging = true;
+                hero.anchor = target;
+                hero.webAnim = 1.0;
+
+                const dx = hero.x - target.x;
+                const dy = hero.y - target.y;
+                hero.ropeLen = Math.max(90, Math.min(height * 0.52, Math.hypot(dx, dy)));
+
+                if (!target.used) {
+                    target.used = true;
+                    score += 5 * combo;
+                }
+
+                sound.playThwip();
+                spawnParticles(target.x, target.y, '#e0f2fe', 8, 40, 140);
+            }
+
+            function releaseWeb() {
+                if (!hero.swinging) return;
+                hero.swinging = false;
+                hero.anchor = null;
+
+                // Doğal ve tatmin edici fırlatma desteği
+                hero.vx = Math.max(hero.vx * 1.06, DIFFICULTY[currentDiff].baseSpeed * 0.92);
+                hero.vy = Math.min(hero.vy - 95, -140);
+                sound.playRelease();
+            }
+
+            function triggerWebZip() {
+                if (gameState !== 'playing') return;
+                if (hero.zipCooldownLeft > 0) return;
+
+                const cfg = DIFFICULTY[currentDiff];
+                hero.swinging = false;
+                hero.anchor = null;
+                hero.zipTimer = 0.24;
+                hero.zipCooldownLeft = cfg.zipCooldown;
+                hero.vx = Math.max(hero.vx + 220, cfg.baseSpeed * 1.9);
+                hero.vy = Math.min(hero.vy, -190);
+
+                sound.playZip();
+                triggerShake(4, 0.12);
+                spawnParticles(hero.x - 10, hero.y, '#38bdf8', 16, 80, 260);
+                spawnFloatingText(hero.x, hero.y - 26, 'ATIL!', '#38bdf8');
+            }
+
+            /* ---------------------------------------------------------
+               6. OYUN DURUMU YÖNETİMİ
+               --------------------------------------------------------- */
+            function startGame() {
+                sound.unlock();
+                resetWorld();
+                gameState = 'playing';
+                menuOverlay.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+                hud.classList.remove('hidden');
+                lastTime = performance.now();
+            }
+
+            function togglePause() {
+                if (gameState === 'playing') {
+                    gameState = 'paused';
+                    isHoldingInput = false;
+                    releaseWeb();
+                    pauseOverlay.classList.remove('hidden');
+                } else if (gameState === 'paused') {
+                    gameState = 'playing';
+                    pauseOverlay.classList.add('hidden');
+                    lastTime = performance.now();
+                }
+            }
+
+            function endGame(reasonText) {
+                if (gameState === 'gameover') return;
+                gameState = 'gameover';
+                isHoldingInput = false;
+                hero.swinging = false;
+                sound.playGameOver();
+                triggerShake(10, 0.35);
+                spawnParticles(hero.x, hero.y, '#f43f5e', 26, 80, 320);
+
+                let isNewRecord = false;
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem('spider_highscore', String(highScore));
+                    isNewRecord = true;
+                }
+
+                gameOverReason.textContent = reasonText;
+                resScore.textContent = score;
+                resBest.textContent = highScore;
+                resDist.textContent = `${distance} m`;
+                resCombo.textContent = `x${maxCombo}`;
+                newRecordBanner.classList.toggle('hidden', !isNewRecord);
+
+                hud.classList.add('hidden');
+                gameOverOverlay.classList.remove('hidden');
+            }
+
+            function goToMenu() {
+                gameState = 'menu';
+                isHoldingInput = false;
+                resetWorld();
+                hud.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+                menuOverlay.classList.remove('hidden');
+            }
+
+            function addCombo() {
+                combo = Math.min(combo + 1, 15);
+                maxCombo = Math.max(maxCombo, combo);
+                comboTimer = 4.2;
+                // Kombo arttıkça ATIL enerjisi daha hızlı dolar
+                hero.zipCooldownLeft = Math.max(0, hero.zipCooldownLeft - 0.35);
+
+                comboBadge.classList.remove('pop');
+                void comboBadge.offsetWidth;
+                comboBadge.classList.add('pop');
+            }
+
+            function updateHud() {
+                hudScore.textContent = score;
+                hudDist.textContent = `${distance} m`;
+                hudBest.textContent = Math.max(highScore, score);
+
+                if (combo > 1) {
+                    comboBadge.textContent = `x${combo} KOMBO`;
+                    comboBadge.classList.add('visible');
+                } else {
+                    comboBadge.classList.remove('visible');
+                }
+
+                const cfg = DIFFICULTY[currentDiff];
+                const pct = Math.max(0, Math.min(100, (1 - hero.zipCooldownLeft / cfg.zipCooldown) * 100));
+                zipBarFill.style.width = `${pct}%`;
+                const ready = hero.zipCooldownLeft <= 0;
+                zipStatus.textContent = ready ? 'HAZIR' : `${hero.zipCooldownLeft.toFixed(1)}s`;
+                zipActionBtn.classList.toggle('cooldown', !ready);
+            }
+
+            /* ---------------------------------------------------------
+               7. GÜNCELLEME DÖNGÜSÜ (FİZİK & ÇARPIŞMALAR)
+               --------------------------------------------------------- */
+            function update(dt) {
+                worldTime += dt;
+
+                // Arka plan bulutları her zaman hafifçe hareket etsin
+                clouds.forEach(c => {
+                    c.x -= c.speed * dt;
+                    if (c.x + c.w < -40) c.x = width + 80;
+                });
+
+                // Menü ekranında canlı demo süzülüşü
+                if (gameState === 'menu') {
+                    camX += 90 * dt;
+                    return;
+                }
+
+                if (gameState !== 'playing') return;
+
+                const cfg = DIFFICULTY[currentDiff];
+
+                if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+                if (hero.webAnim > 0) hero.webAnim = Math.max(0, hero.webAnim - dt * 5);
+                if (hero.zipTimer > 0) hero.zipTimer = Math.max(0, hero.zipTimer - dt);
+                if (hero.zipCooldownLeft > 0) hero.zipCooldownLeft = Math.max(0, hero.zipCooldownLeft - dt);
+
+                if (combo > 1) {
+                    comboTimer -= dt;
+                    if (comboTimer <= 0) combo = 1;
+                }
+
+                // Yerçekimi
+                if (hero.zipTimer <= 0) {
+                    hero.vy += cfg.gravity * dt;
+                }
+
+                // Basılı tutuluyorsa ve henüz ağ bağlı değilse bağlanmayı dene
+                if (isHoldingInput && !hero.swinging) {
+                    attachWeb();
+                }
+
+                // İleri hareket
+                hero.x += hero.vx * dt;
+                hero.y += hero.vy * dt;
+
+                // Sarkaç (Pendulum) Ağ Fiziği
+                if (hero.swinging && hero.anchor) {
+                    const dx = hero.x - hero.anchor.x;
+                    const dy = hero.y - hero.anchor.y;
+                    const dist = Math.hypot(dx, dy) || 1;
+
+                    // İpi gergin tut ve hız vektörünü teğet eksene yansıt
+                    if (dist > hero.ropeLen) {
+                        const nx = dx / dist;
+                        const ny = dy / dist;
+                        hero.x = hero.anchor.x + nx * hero.ropeLen;
+                        hero.y = hero.anchor.y + ny * hero.ropeLen;
+
+                        const radialVel = hero.vx * nx + hero.vy * ny;
+                        if (radialVel > 0) {
+                            hero.vx -= radialVel * nx;
+                            hero.vy -= radialVel * ny;
+                        }
+                    }
+
+                    // Sallanırken hafif ileri itki (arcade akıcılığı)
+                    hero.vx += 135 * dt;
+
+                    // Çapa çok geride kaldıysa otomatik bırak
+                    if (hero.x > hero.anchor.x + hero.ropeLen * 0.85 && hero.vy < 0) {
+                        releaseWeb();
+                    }
+                }
+
+                // Hız sınırları
+                const minSpeed = cfg.baseSpeed * 0.72;
+                const maxSpeed = cfg.baseSpeed * 2.15;
+                hero.vx = Math.max(minSpeed, Math.min(maxSpeed, hero.vx));
+
+                // Tavan sınırı
+                if (hero.y < 36) {
+                    hero.y = 36;
+                    if (hero.vy < 0) hero.vy = 0;
+                }
+
+                // Hareket izi (motion trail)
+                hero.trail.unshift({ x: hero.x, y: hero.y });
+                if (hero.trail.length > 14) hero.trail.pop();
+
+                // Kamera yumuşak takibi
+                const targetCamX = hero.x - width * 0.27;
+                camX += (targetCamX - camX) * Math.min(1, dt * 10);
+
+                // Mesafe güncelleme
+                const newDist = Math.max(0, Math.floor((hero.x - startX) / 14));
+                if (newDist > distance) {
+                    distance = newDist;
+                    score += 1;
+                }
+
+                // Yeni dünya segmentleri üret
+                while (nextAnchorX < camX + width + 900) {
+                    spawnNextSegment();
+                }
+
+                // Enerji küresi çarpışmaları
+                for (const o of orbs) {
+                    if (o.collected) continue;
+                    const d = Math.hypot(hero.x - o.x, hero.y - o.y);
+                    if (d < hero.radius + 20) {
+                        o.collected = true;
+                        addCombo();
+                        const pts = 25 * combo;
+                        score += pts;
+                        sound.playOrb(combo);
+                        spawnParticles(o.x, o.y, '#fbbf24', 12);
+                        spawnFloatingText(o.x, o.y - 12, `+${pts}`, '#fbbf24');
+                    }
+                }
+
+                // Neon Hız Halkası geçişleri
+                for (const r of rings) {
+                    if (r.passed) continue;
+                    const d = Math.hypot(hero.x - r.x, hero.y - r.y);
+                    if (d < r.radius + 14) {
+                        r.passed = true;
+                        addCombo();
+                        const pts = 50 * combo;
+                        score += pts;
+                        hero.vx = Math.min(maxSpeed, hero.vx + 115);
+                        hero.vy = Math.min(hero.vy, -120);
+                        sound.playRing();
+                        spawnParticles(r.x, r.y, THEMES[currentTheme].ringColor, 18);
+                        spawnFloatingText(r.x, r.y - 20, `HIZ +${pts}`, THEMES[currentTheme].ringColor);
+                    }
+                }
+
+                // Devriye dronları hareket ve çarpışma
+                for (const dr of drones) {
+                    dr.y = dr.baseY + Math.sin(worldTime * dr.speed + dr.phase) * dr.amp;
+                    const d = Math.hypot(hero.x - dr.x, hero.y - dr.y);
+                    if (d < hero.radius + dr.radius - 3) {
+                        endGame('Devriye dronuna çarptın!');
+                        return;
+                    }
+                }
+
+                // Parçacıklar ve yüzen yazılar
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const t = floatingTexts[i];
+                    t.y += t.vy * dt;
+                    t.life -= dt;
+                    if (t.life <= 0) floatingTexts.splice(i, 1);
+                }
+
+                // Rüzgar çizgileri
+                windLines.forEach(w => {
+                    w.x -= (hero.vx * 0.8 + 160) * dt;
+                    if (w.x + w.len < 0) {
+                        w.x = width + Math.random() * 120;
+                        w.y = Math.random() * height;
+                    }
+                });
+
+                // Eski nesneleri temizle
+                anchors = anchors.filter(a => a.x > camX - 300);
+                orbs = orbs.filter(o => o.x > camX - 200 && !o.collected);
+                rings = rings.filter(r => r.x > camX - 200);
+                drones = drones.filter(d => d.x > camX - 200);
+
+                // Sisli boşluğa düşme kontrolü
+                if (hero.y > height + 40) {
+                    endGame('Sisli sokaklara düştün!');
+                    return;
+                }
+
+                updateHud();
+            }
+
+            /* ---------------------------------------------------------
+               8. ÇİZİM FONKSİYONLARI (PARALLAX ŞEHİR, KAHRAMAN, AĞ)
+               --------------------------------------------------------- */
+            function drawSkyAndCelestial(theme) {
+                const grad = ctx.createLinearGradient(0, 0, 0, height);
+                grad.addColorStop(0, theme.skyTop);
+                grad.addColorStop(0.55, theme.skyMid);
+                grad.addColorStop(1, theme.skyBot);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, width, height);
+
+                // Yıldızlar
+                if (theme.starsAlpha > 0) {
+                    stars.forEach(s => {
+                        const twinkle = 0.55 + Math.sin(worldTime * 2.2 + s.phase) * 0.45;
+                        ctx.fillStyle = `rgba(255, 255, 255, ${twinkle * theme.starsAlpha})`;
+                        ctx.beginPath();
+                        ctx.arc(s.x * width, s.y * height, s.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                }
+
+                // Dev Dolunay / Gün Batımı Güneşi
+                const cx = width * 0.78;
+                const cy = height * 0.24;
+                const r = Math.min(width, height) * 0.11;
+
+                const glow = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 2.4);
+                glow.addColorStop(0, theme.celestialGlow);
+                glow.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r * 2.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = theme.celestialColor;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Bulutlar
+                ctx.fillStyle = theme.cloudColor;
+                ctx.globalAlpha = theme.cloudsAlpha;
+                clouds.forEach(c => {
+                    ctx.beginPath();
+                    ctx.roundRect(c.x, c.y, c.w, c.h, c.h / 2);
+                    ctx.fill();
+                });
+                ctx.globalAlpha = 1;
+            }
+
+            function drawBuildingLayer(arr, color, parallax, drawWindows, winColors, drawRoofs) {
+                const span = width + 1400;
+                ctx.fillStyle = color;
+
+                for (const b of arr) {
+                    let sx = ((b.x - camX * parallax) % span + span) % span - 220;
+                    const sy = height - b.h;
+                    ctx.fillStyle = color;
+                    ctx.fillRect(sx, sy, b.w, b.h);
+
+                    // Işıklı pencereler
+                    if (drawWindows) {
+                        const cols = Math.floor((b.w - 16) / 16);
+                        const rows = Math.floor((b.h - 24) / 22);
+                        for (let r = 0; r < rows; r++) {
+                            for (let c = 0; c < cols; c++) {
+                                const hash = (b.seed + r * 31 + c * 17) % 10;
+                                if (hash < 4) {
+                                    ctx.fillStyle = winColors[hash % winColors.length];
+                                    ctx.globalAlpha = 0.55;
+                                    ctx.fillRect(sx + 10 + c * 16, sy + 16 + r * 22, 8, 12);
+                                }
+                            }
+                        }
+                        ctx.globalAlpha = 1;
+                    }
+
+                    // Çatı detayları (anten, su deposu, vinç)
+                    if (drawRoofs) {
+                        ctx.fillStyle = color;
+                        if (b.detail < 0.33) {
+                            // Anten
+                            ctx.fillRect(sx + b.w * 0.5 - 2, sy - 28, 4, 28);
+                            ctx.fillStyle = '#f43f5e';
+                            ctx.beginPath();
+                            ctx.arc(sx + b.w * 0.5, sy - 28, 3, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else if (b.detail < 0.66) {
+                            // Su deposu
+                            ctx.fillRect(sx + 18, sy - 22, 26, 16);
+                            ctx.fillRect(sx + 20, sy - 6, 4, 6);
+                            ctx.fillRect(sx + 38, sy - 6, 4, 6);
+                        }
+                    }
+                }
+            }
+
+            function drawAnchors(theme) {
+                const nextBest = gameState === 'playing' ? findBestAnchor() : null;
+                for (const a of anchors) {
+                    const sx = a.x - camX;
+                    if (sx < -40 || sx > width + 40) continue;
+
+                    const isTarget = nextBest === a;
+                    const pulse = 1 + Math.sin(worldTime * 6 + a.pulse) * 0.2;
+
+                    // Bina üstü askı hattı
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(sx, 0);
+                    ctx.lineTo(sx, a.y);
+                    ctx.stroke();
+
+                    // Hedef göstergesi (pulse halka)
+                    if (isTarget) {
+                        ctx.strokeStyle = theme.accentGlow;
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        ctx.arc(sx, a.y, 18 * pulse, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+
+                    ctx.fillStyle = isTarget ? '#ffffff' : 'rgba(56, 189, 248, 0.78)';
+                    ctx.beginPath();
+                    ctx.arc(sx, a.y, isTarget ? 7 : 5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function drawCollectiblesAndDrones(theme) {
+                // Altın Enerji Küreleri
+                for (const o of orbs) {
+                    if (o.collected) continue;
+                    const sx = o.x - camX;
+                    if (sx < -30 || sx > width + 30) continue;
+                    const py = o.y + Math.sin(worldTime * 4 + o.phase) * 5;
+
+                    const g = ctx.createRadialGradient(sx, py, 2, sx, py, 18);
+                    g.addColorStop(0, '#fef9c3');
+                    g.addColorStop(0.5, '#fbbf24');
+                    g.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.arc(sx, py, 18, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#fde047';
+                    ctx.beginPath();
+                    ctx.arc(sx, py, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Neon Hız Halkaları
+                for (const r of rings) {
+                    const sx = r.x - camX;
+                    if (sx < -60 || sx > width + 60) continue;
+                    ctx.save();
+                    ctx.strokeStyle = r.passed ? 'rgba(148, 163, 184, 0.3)' : theme.ringColor;
+                    ctx.lineWidth = r.passed ? 3 : 6;
+                    ctx.shadowBlur = r.passed ? 0 : 18;
+                    ctx.shadowColor = theme.ringColor;
+                    ctx.beginPath();
+                    ctx.ellipse(sx, r.y, 14, r.radius, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Devriye Dronları
+                for (const dr of drones) {
+                    const sx = dr.x - camX;
+                    if (sx < -40 || sx > width + 40) continue;
+
+                    ctx.save();
+                    ctx.translate(sx, dr.y);
+
+                    // Kırmızı uyarı ışığı
+                    ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 26 + Math.sin(worldTime * 10) * 3, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Dron gövdesi
+                    ctx.fillStyle = '#1e293b';
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Göz / sensör
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.beginPath();
+                    ctx.arc(-4, 0, 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.restore();
+                }
+            }
+
+            function drawHeroAndWeb(theme) {
+                if (gameState === 'menu') return;
+
+                const sx = hero.x - camX;
+                const sy = hero.y;
+
+                // Hareket izi (motion trail)
+                if (hero.trail.length > 2) {
+                    for (let i = 0; i < hero.trail.length; i++) {
+                        const pt = hero.trail[i];
+                        const alpha = (1 - i / hero.trail.length) * 0.28;
+                        ctx.fillStyle = hero.zipTimer > 0 ? `rgba(56, 189, 248, ${alpha})` : `rgba(244, 63, 94, ${alpha})`;
+                        ctx.beginPath();
+                        ctx.arc(pt.x - camX, pt.y, Math.max(3, hero.radius * (1 - i / 18)), 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // Ağ Çizgisi
+                if (hero.swinging && hero.anchor) {
+                    const ax = hero.anchor.x - camX;
+                    const ay = hero.anchor.y;
+                    ctx.save();
+                    ctx.strokeStyle = theme.webColor;
+                    ctx.lineWidth = 2.6 + hero.webAnim * 2;
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = 'rgba(255,255,255,0.6)';
+                    ctx.beginPath();
+                    ctx.moveTo(sx, sy - 6);
+                    ctx.lineTo(ax, ay);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Kahraman Vektörel Çizimi (Kırmızı-Mavi Kostüm + Beyaz Gözler)
+                const angle = Math.atan2(hero.vy, hero.vx) * 0.45;
+                ctx.save();
+                ctx.translate(sx, sy);
+                ctx.rotate(angle);
+
+                // Bacaklar
+                ctx.strokeStyle = '#1d4ed8';
+                ctx.lineWidth = 6;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-4, 6);
+                ctx.lineTo(hero.swinging ? -14 : -18, hero.swinging ? 18 : 12);
+                ctx.moveTo(2, 6);
+                ctx.lineTo(-8, hero.swinging ? 22 : 17);
+                ctx.stroke();
+
+                // Kollar
+                ctx.strokeStyle = '#e11d48';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(0, -2);
+                if (hero.swinging) {
+                    ctx.lineTo(8, -18);
+                } else {
+                    ctx.lineTo(14, -6);
+                }
+                ctx.stroke();
+
+                // Gövde
+                ctx.fillStyle = '#e11d48';
+                ctx.beginPath();
+                ctx.ellipse(0, 2, 10, 13, 0.25, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Mavi göğüs şeridi
+                ctx.fillStyle = '#1d4ed8';
+                ctx.beginPath();
+                ctx.ellipse(-2, 4, 6, 8, 0.25, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Kafa
+                ctx.fillStyle = '#e11d48';
+                ctx.beginPath();
+                ctx.arc(3, -10, 9.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Parlak Beyaz Göz
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.ellipse(7, -11, 4.2, 2.6, -0.35, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            function drawRender() {
+                const theme = THEMES[currentTheme];
+                ctx.save();
+
+                if (shakeTime > 0) {
+                    const dx = (Math.random() - 0.5) * shakeMagnitude * 2;
+                    const dy = (Math.random() - 0.5) * shakeMagnitude * 2;
+                    ctx.translate(dx, dy);
+                }
+
+                drawSkyAndCelestial(theme);
+                drawBuildingLayer(farBuildings, theme.farBldg, 0.14, false, theme.windowColors, false);
+                drawBuildingLayer(midBuildings, theme.midBldg, 0.34, true, theme.windowColors, false);
+                drawBuildingLayer(nearBuildings, theme.nearBldg, 0.62, false, theme.windowColors, true);
+
+                // Alt sis tabakası
+                const fogGrad = ctx.createLinearGradient(0, height - 110, 0, height);
+                fogGrad.addColorStop(0, 'rgba(0,0,0,0)');
+                fogGrad.addColorStop(1, theme.fogColor);
+                ctx.fillStyle = fogGrad;
+                ctx.fillRect(0, height - 110, width, 110);
+
+                // Rüzgar çizgileri (hız hissi)
+                if (gameState === 'playing' && hero.vx > 320) {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+                    ctx.lineWidth = 1.5;
+                    windLines.forEach(w => {
+                        ctx.beginPath();
+                        ctx.moveTo(w.x, w.y);
+                        ctx.lineTo(w.x + w.len, w.y);
+                        ctx.stroke();
+                    });
+                }
+
+                drawAnchors(theme);
+                drawCollectiblesAndDrones(theme);
+                drawHeroAndWeb(theme);
+
+                // Parçacıklar
+                for (const p of particles) {
+                    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x - camX, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+
+                // Yüzen puan yazıları
+                ctx.font = '800 16px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                for (const t of floatingTexts) {
+                    ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+                    ctx.fillStyle = t.color;
+                    ctx.fillText(t.text, t.x - camX, t.y);
+                }
+                ctx.globalAlpha = 1;
+
+                ctx.restore();
+            }
+
+            function loop(now) {
+                const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
+                lastTime = now;
+                update(dt);
+                drawRender();
+                requestAnimationFrame(loop);
+            }
+
+            /* ---------------------------------------------------------
+               9. ETKİLEŞİM VE EVENT LİSTENERLAR
+               --------------------------------------------------------- */
+            function setTheme(val) {
+                currentTheme = val;
+                localStorage.setItem('spider_theme', val);
+                document.querySelectorAll('#themeSelector .seg-btn, #pauseThemeSelector .seg-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.value === val);
+                });
+            }
+
+            function setDifficulty(val) {
+                currentDiff = val;
+                localStorage.setItem('spider_diff', val);
+                document.querySelectorAll('#difficultySelector .seg-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.value === val);
+                });
+            }
+
+            document.querySelectorAll('#difficultySelector .seg-btn').forEach(btn => {
+                btn.addEventListener('click', () => setDifficulty(btn.dataset.value));
+            });
+            document.querySelectorAll('#themeSelector .seg-btn, #pauseThemeSelector .seg-btn').forEach(btn => {
+                btn.addEventListener('click', () => setTheme(btn.dataset.value));
+            });
+
+            document.getElementById('playBtn').addEventListener('click', startGame);
+            document.getElementById('retryBtn').addEventListener('click', startGame);
+            document.getElementById('pauseRestartBtn').addEventListener('click', startGame);
+            document.getElementById('resumeBtn').addEventListener('click', togglePause);
+            document.getElementById('pauseMenuBtn').addEventListener('click', goToMenu);
+            document.getElementById('menuBtn').addEventListener('click', goToMenu);
+            hudPauseBtn.addEventListener('click', togglePause);
+
+            hudSoundBtn.addEventListener('click', () => {
+                sound.unlock();
+                const on = sound.toggle();
+                hudSoundIcon.textContent = on ? '🔊' : '🔇';
+            });
+
+            zipActionBtn.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                sound.unlock();
+                triggerWebZip();
+            });
+
+            // Fare ve Dokunmatik Ağ Atma Kontrolleri
+            canvas.addEventListener('pointerdown', (e) => {
+                if (gameState !== 'playing') return;
+                sound.unlock();
+                isHoldingInput = true;
+                attachWeb();
+            });
+
+            window.addEventListener('pointerup', () => {
+                isHoldingInput = false;
+                releaseWeb();
+            });
+
+            // Klavye Kontrolleri
+            window.addEventListener('keydown', (e) => {
+                if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+                    e.preventDefault();
+                }
+
+                if (e.code === 'KeyP' || e.code === 'Escape') {
+                    if (gameState === 'playing' || gameState === 'paused') togglePause();
+                    return;
+                }
+
+                if (gameState !== 'playing') return;
+
+                if (e.code === 'Space' && !e.repeat) {
+                    sound.unlock();
+                    isHoldingInput = true;
+                    attachWeb();
+                }
+
+                if ((e.code === 'KeyW' || e.code === 'ArrowUp' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
+                    sound.unlock();
+                    triggerWebZip();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'Space') {
+                    isHoldingInput = false;
+                    releaseWeb();
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                resize();
+                initAtmosphere();
+            });
+
+            // Başlangıç
+            setTheme(currentTheme);
+            setDifficulty(currentDiff);
+            resize();
+            initAtmosphere();
+            resetWorld();
+            lastTime = performance.now();
+            requestAnimationFrame(loop);
+        })();
+    </script>
+</body>
+</html>

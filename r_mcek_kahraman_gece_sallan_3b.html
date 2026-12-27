@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Örümcek Kahraman: Gece Sallanışı 3B</title>
+    <style>
+        /* =========================================================
+           GENEL STİLLER & TEMA (Sıfır Harici Bağımlılık)
+           ========================================================= */
+        :root {
+            --panel-bg: rgba(8, 13, 30, 0.72);
+            --panel-border: rgba(56, 189, 248, 0.3);
+            --accent-cyan: #38bdf8;
+            --accent-red: #f43f5e;
+            --accent-gold: #fbbf24;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background: #040814;
+            color: var(--text-main);
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            touch-action: none;
+        }
+
+        .stage {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+        }
+
+        #glCanvas, #overlayCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        #overlayCanvas {
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        /* =========================================================
+           OYUN İÇİ HUD
+           ========================================================= */
+        .hud {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: clamp(8px, 1.8vw, 18px);
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .stats-row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .stat-pill {
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 5px 11px;
+            min-width: 68px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .stat-label {
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            font-weight: 700;
+        }
+
+        .stat-value {
+            font-size: clamp(14px, 2.2vw, 19px);
+            font-weight: 800;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .val-score { color: #38bdf8; }
+        .val-best { color: #fbbf24; }
+        .val-combo { color: #fb7185; }
+        .val-speed { color: #a5f3fc; }
+        .val-alt { color: #e2e8f0; }
+
+        .top-actions {
+            display: flex;
+            gap: 6px;
+            pointer-events: auto;
+        }
+
+        .hud-btn {
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            color: var(--text-main);
+            border-radius: 12px;
+            padding: 7px 11px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: transform 0.12s, border-color 0.2s, background 0.2s;
+        }
+
+        .hud-btn:hover {
+            border-color: var(--accent-cyan);
+            background: rgba(15, 23, 42, 0.9);
+        }
+
+        .hud-btn:active {
+            transform: scale(0.93);
+        }
+
+        /* =========================================================
+           ALT KONTROLLER (MOBİL / TABLET + MASAÜSTÜ TIKLANABİLİR)
+           ========================================================= */
+        .hud-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 12px;
+            padding-bottom: max(2px, env(safe-area-inset-bottom));
+        }
+
+        .steer-group {
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .action-group {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .ctrl-btn {
+            border: 2px solid rgba(255, 255, 255, 0.28);
+            border-radius: 18px;
+            color: #fff;
+            font-weight: 900;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            transition: transform 0.08s ease, border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .ctrl-btn.active-press {
+            transform: scale(0.92);
+        }
+
+        .btn-steer {
+            width: clamp(62px, 14vw, 78px);
+            height: clamp(62px, 14vw, 78px);
+            font-size: clamp(22px, 4.5vw, 28px);
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-color: rgba(56, 189, 248, 0.45);
+        }
+
+        .btn-steer.active-press {
+            background: rgba(56, 189, 248, 0.35);
+            border-color: #7dd3fc;
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+        }
+
+        /* ATIL (Web Zip) Butonu — ASLA disabled edilmez */
+        .btn-zip {
+            width: clamp(112px, 24vw, 138px);
+            height: clamp(48px, 10vw, 56px);
+            font-size: clamp(14px, 3vw, 16px);
+            letter-spacing: 0.06em;
+            background: linear-gradient(135deg, rgba(6, 182, 212, 0.92), rgba(37, 99, 235, 0.92));
+            border-color: rgba(186, 230, 253, 0.75);
+            box-shadow: 0 6px 22px rgba(6, 182, 212, 0.48);
+        }
+
+        .btn-zip.recharging {
+            background: rgba(15, 23, 42, 0.82);
+            border-color: rgba(148, 163, 184, 0.45);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+
+        .btn-zip.ready-flash {
+            animation: zipFlash 0.38s ease-out;
+        }
+
+        @keyframes zipFlash {
+            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.9); border-color: #fff; }
+            60% { box-shadow: 0 0 28px 10px rgba(56, 189, 248, 0.5); }
+            100% { box-shadow: 0 6px 22px rgba(6, 182, 212, 0.48); }
+        }
+
+        .zip-fill {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 100%;
+            background: linear-gradient(90deg, rgba(6, 182, 212, 0.55), rgba(56, 189, 248, 0.75));
+            z-index: 0;
+            transition: width 0.04s linear;
+            pointer-events: none;
+        }
+
+        .btn-zip.recharging .zip-fill {
+            opacity: 1;
+        }
+
+        .btn-zip:not(.recharging) .zip-fill {
+            opacity: 0;
+        }
+
+        .zip-label {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            pointer-events: none;
+        }
+
+        .btn-swing {
+            width: clamp(136px, 28vw, 168px);
+            height: clamp(68px, 14vw, 84px);
+            font-size: clamp(15px, 3.2vw, 18px);
+            letter-spacing: 0.05em;
+            background: linear-gradient(135deg, rgba(244, 63, 94, 0.92), rgba(225, 29, 72, 0.95));
+            border-color: rgba(255, 228, 230, 0.75);
+            box-shadow: 0 8px 26px rgba(244, 63, 94, 0.5);
+        }
+
+        .btn-swing.active-press {
+            background: linear-gradient(135deg, #fb7185, #e11d48);
+            box-shadow: 0 0 28px rgba(244, 63, 94, 0.85);
+            border-color: #fff;
+        }
+
+        /* =========================================================
+           OVERLAY MENÜLER (BAŞLANGIÇ, DURAKLAT, TUR BİTTİ)
+           ========================================================= */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(2, 6, 23, 0.38);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        .overlay.hidden {
+            display: none !important;
+        }
+
+        .card {
+            width: min(440px, 100%);
+            background: rgba(8, 13, 30, 0.84);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(56, 189, 248, 0.38);
+            border-radius: 26px;
+            padding: clamp(20px, 4vw, 28px);
+            text-align: center;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 40px rgba(56, 189, 248, 0.14);
+        }
+
+        .title {
+            font-size: clamp(26px, 5vw, 36px);
+            font-weight: 900;
+            line-height: 1.06;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, #ffffff 0%, #38bdf8 55%, #f43f5e 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 6px;
+        }
+
+        .subtitle {
+            font-size: 13px;
+            color: #cbd5e1;
+            margin-bottom: 16px;
+        }
+
+        .theme-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .seg-btn {
+            background: rgba(30, 41, 59, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #e2e8f0;
+            border-radius: 12px;
+            padding: 9px 6px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .seg-btn.active {
+            background: linear-gradient(135deg, rgba(244, 63, 94, 0.35), rgba(56, 189, 248, 0.35));
+            border-color: #38bdf8;
+            color: #fff;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+        }
+
+        .shortcuts-box {
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 10px 12px;
+            font-size: 12px;
+            color: #cbd5e1;
+            line-height: 1.55;
+            margin-bottom: 18px;
+        }
+
+        .shortcuts-box strong {
+            color: #7dd3fc;
+        }
+
+        .primary-btn {
+            width: 100%;
+            border: none;
+            border-radius: 16px;
+            padding: 14px 24px;
+            font-size: 17px;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            color: #fff;
+            background: linear-gradient(135deg, #f43f5e 0%, #e11d48 45%, #0284c7 100%);
+            cursor: pointer;
+            box-shadow: 0 10px 28px rgba(244, 63, 94, 0.45);
+            transition: transform 0.12s, box-shadow 0.2s;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 34px rgba(56, 189, 248, 0.45);
+        }
+
+        .primary-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .secondary-btn {
+            width: 100%;
+            margin-top: 9px;
+            background: rgba(30, 41, 59, 0.85);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 14px;
+            padding: 11px 20px;
+            font-size: 14px;
+            font-weight: 700;
+            color: #f1f5f9;
+            cursor: pointer;
+        }
+
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 12px 0 16px;
+        }
+
+        .result-cell {
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 14px;
+            padding: 10px;
+        }
+
+        .record-badge {
+            display: inline-block;
+            background: linear-gradient(90deg, #f59e0b, #fbbf24);
+            color: #0f172a;
+            font-size: 12px;
+            font-weight: 900;
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 10px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="stage">
+        <!-- 3B WebGL 1.0 Kanvası (veya 2B Yedek) -->
+        <canvas id="glCanvas"></canvas>
+        <!-- 2B Overlay Kanvası (Hedef Elması, Hız Çizgileri, Yüzen Puan) -->
+        <canvas id="overlayCanvas"></canvas>
+
+        <!-- Oyun İçi Üst & Alt HUD -->
+        <div id="hud" class="hud hidden">
+            <div class="hud-top">
+                <div class="stats-row">
+                    <div class="stat-pill">
+                        <span class="stat-label">Skor</span>
+                        <span id="hudScore" class="stat-value val-score">0</span>
+                    </div>
+                    <div class="stat-pill">
+                        <span class="stat-label">En Yüksek</span>
+                        <span id="hudBest" class="stat-value val-best">0</span>
+                    </div>
+                    <div class="stat-pill">
+                        <span class="stat-label">Kombo</span>
+                        <span id="hudCombo" class="stat-value val-combo">x1</span>
+                    </div>
+                    <div class="stat-pill">
+                        <span class="stat-label">Hız</span>
+                        <span id="hudSpeed" class="stat-value val-speed">0</span>
+                    </div>
+                    <div class="stat-pill">
+                        <span class="stat-label">Yükseklik</span>
+                        <span id="hudAlt" class="stat-value val-alt">0m</span>
+                    </div>
+                </div>
+
+                <div class="top-actions">
+                    <button id="hudThemeBtn" class="hud-btn" title="Tema Değiştir">🌙 <span id="hudThemeLabel">Gece</span></button>
+                    <button id="hudSoundBtn" class="hud-btn" title="Ses Aç / Kapat"><span id="hudSoundIcon">🔊</span></button>
+                    <button id="hudPauseBtn" class="hud-btn" title="Duraklat (P)">⏸ <span class="hide-sm">Duraklat</span></button>
+                </div>
+            </div>
+
+            <div class="hud-bottom">
+                <div class="steer-group">
+                    <button id="btnLeft" class="ctrl-btn btn-steer" aria-label="Sola Yönel">◀</button>
+                    <button id="btnRight" class="ctrl-btn btn-steer" aria-label="Sağa Yönel">▶</button>
+                </div>
+
+                <div class="action-group">
+                    <!-- ATIL (Web Zip) Butonu: Asla disabled edilmez -->
+                    <button id="btnZip" class="ctrl-btn btn-zip" aria-label="Atıl (Web Zip)">
+                        <span id="zipFill" class="zip-fill"></span>
+                        <span id="zipLabel" class="zip-label">ATIL</span>
+                    </button>
+                    <button id="btnSwing" class="ctrl-btn btn-swing" aria-label="Ağ / Sallan">
+                        AĞ / SALLAN
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Başlangıç Menüsü -->
+        <div id="menuOverlay" class="overlay">
+            <div class="card">
+                <h1 class="title">Örümcek Kahraman:<br>Gece Sallanışı 3B</h1>
+                <p class="subtitle">3B gökdelen koridorunda ağ at, sallan, atıl ve rekor kır!</p>
+
+                <div class="theme-row" id="menuThemeRow">
+                    <button class="seg-btn active" data-theme="night">🌙 Gece</button>
+                    <button class="seg-btn" data-theme="sunset">🌅 Gün Batımı</button>
+                    <button class="seg-btn" data-theme="dawn">🌤️ Şafak</button>
+                </div>
+
+                <div class="shortcuts-box">
+                    <strong>Boşluk / W / Sol Tık:</strong> Ağ / Sallan<br>
+                    <strong>A / D veya Oklar:</strong> Yön<br>
+                    <strong>Shift / E / Sağ Tık:</strong> Atıl<br>
+                    <strong>P:</strong> Duraklat
+                </div>
+
+                <button id="playBtn" class="primary-btn">OYNA</button>
+            </div>
+        </div>
+
+        <!-- Duraklatma Menüsü -->
+        <div id="pauseOverlay" class="overlay hidden">
+            <div class="card">
+                <h2 class="title" style="font-size: 28px;">Duraklatıldı</h2>
+                <p class="subtitle">Temayı değiştirebilir veya tura devam edebilirsin.</p>
+
+                <div class="theme-row" id="pauseThemeRow">
+                    <button class="seg-btn active" data-theme="night">🌙 Gece</button>
+                    <button class="seg-btn" data-theme="sunset">🌅 Gün Batımı</button>
+                    <button class="seg-btn" data-theme="dawn">🌤️ Şafak</button>
+                </div>
+
+                <button id="resumeBtn" class="primary-btn">DEVAM ET</button>
+                <button id="pauseRestartBtn" class="secondary-btn">Yeniden Başla</button>
+                <button id="pauseMenuBtn" class="secondary-btn">Ana Menü</button>
+            </div>
+        </div>
+
+        <!-- Tur Bitti Ekranı -->
+        <div id="gameOverOverlay" class="overlay hidden">
+            <div class="card">
+                <div id="newRecordBadge" class="record-badge hidden">YENİ REKOR!</div>
+                <h2 class="title" style="font-size: 30px;">Tur Bitti</h2>
+                <p id="overReason" class="subtitle">Sis tabanına indin!</p>
+
+                <div class="result-grid">
+                    <div class="result-cell">
+                        <div class="stat-label">Skor</div>
+                        <div id="resScore" class="stat-value val-score">0</div>
+                    </div>
+                    <div class="result-cell">
+                        <div class="stat-label">En Yüksek</div>
+                        <div id="resBest" class="stat-value val-best">0</div>
+                    </div>
+                    <div class="result-cell">
+                        <div class="stat-label">Maks. Kombo</div>
+                        <div id="resCombo" class="stat-value val-combo">x1</div>
+                    </div>
+                    <div class="result-cell">
+                        <div class="stat-label">Mesafe</div>
+                        <div id="resDist" class="stat-value val-alt">0m</div>
+                    </div>
+                </div>
+
+                <button id="retryBtn" class="primary-btn">TEKRAR OYNA</button>
+                <button id="menuBtn" class="secondary-btn">Ana Menü</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * ÖRÜMCEK KAHRAMAN: GECE SALLANIŞI 3B
+         * Ham WebGL 1.0 + 2B HUD Overlay + Prosedürel Ses Motoru
+         * Sıfır harici bağımlılık • GitHub Pages hazır tek dosya
+         * =====================================================================
+         */
+        (() => {
+            'use strict';
+
+            /* ---------------------------------------------------------
+               1. TEMALAR
+               --------------------------------------------------------- */
+            const THEME_ORDER = ['night', 'sunset', 'dawn'];
+            const THEMES = {
+                night: {
+                    name: 'Gece',
+                    icon: '🌙',
+                    skyTop: [0.02, 0.04, 0.14],
+                    skyBot: [0.09, 0.07, 0.25],
+                    fogColor: [0.06, 0.11, 0.24],
+                    fogDensity: 0.0046,
+                    moonColor: [0.98, 0.96, 0.80],
+                    bldgTint: [0.10, 0.14, 0.28],
+                    roadColor: [0.06, 0.08, 0.15],
+                    neonColor: [0.22, 0.74, 0.97],
+                    winColors: ['#38bdf8', '#fde047', '#f472b6', '#a78bfa'],
+                    winBg: '#0b1226'
+                },
+                sunset: {
+                    name: 'Gün Batımı',
+                    icon: '🌅',
+                    skyTop: [0.18, 0.05, 0.30],
+                    skyBot: [0.96, 0.44, 0.20],
+                    fogColor: [0.68, 0.28, 0.30],
+                    fogDensity: 0.0042,
+                    moonColor: [1.0, 0.84, 0.56],
+                    bldgTint: [0.18, 0.09, 0.22],
+                    roadColor: [0.14, 0.08, 0.16],
+                    neonColor: [0.99, 0.75, 0.24],
+                    winColors: ['#fbbf24', '#fb7185', '#fef08a', '#38bdf8'],
+                    winBg: '#1d0d26'
+                },
+                dawn: {
+                    name: 'Şafak',
+                    icon: '🌤️',
+                    skyTop: [0.14, 0.45, 0.68],
+                    skyBot: [0.99, 0.80, 0.68],
+                    fogColor: [0.76, 0.82, 0.88],
+                    fogDensity: 0.0038,
+                    moonColor: [1.0, 0.99, 0.95],
+                    bldgTint: [0.22, 0.30, 0.42],
+                    roadColor: [0.18, 0.24, 0.34],
+                    neonColor: [0.18, 0.83, 0.75],
+                    winColors: ['#e0f2fe', '#fef08a', '#bae6fd', '#fda4af'],
+                    winBg: '#1e293b'
+                }
+            };
+
+            /* ---------------------------------------------------------
+               2. SES MOTORU (Web Audio API — Sıfır Harici Dosya)
+               --------------------------------------------------------- */
+            class SoundEngine {
+                constructor() {
+                    this.ctx = null;
+                    this.enabled = true;
+                    this.windGain = null;
+                    this.windFilter = null;
+                }
+
+                unlock() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            this.ctx = new AudioCtx();
+                            this._initWind();
+                        }
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                }
+
+                _initWind() {
+                    const bufSize = this.ctx.sampleRate * 2;
+                    const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = buffer;
+                    src.loop = true;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = 380;
+                    filter.Q.value = 0.8;
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.value = 0.0;
+
+                    src.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    src.start();
+
+                    this.windFilter = filter;
+                    this.windGain = gain;
+                }
+
+                setWind(speedNorm, active) {
+                    if (!this.ctx || !this.windGain) return;
+                    const now = this.ctx.currentTime;
+                    const target = (this.enabled && active) ? Math.min(0.06, 0.012 + speedNorm * 0.045) : 0;
+                    this.windGain.gain.setTargetAtTime(target, now, 0.08);
+                    this.windFilter.frequency.setTargetAtTime(260 + speedNorm * 680, now, 0.08);
+                }
+
+                toggle() {
+                    this.enabled = !this.enabled;
+                    if (!this.enabled) this.setWind(0, false);
+                    return this.enabled;
+                }
+
+                playThwip() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(980, now);
+                    osc.frequency.exponentialRampToValueAtTime(210, now + 0.085);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                }
+
+                playZip() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    [340, 680].forEach((f, i) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = i === 0 ? 'sawtooth' : 'triangle';
+                        osc.frequency.setValueAtTime(f, now);
+                        osc.frequency.exponentialRampToValueAtTime(f * 2.4, now + 0.14);
+                        gain.gain.setValueAtTime(i === 0 ? 0.08 : 0.1, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.19);
+                    });
+                }
+
+                playOrb(combo) {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const freq = Math.min(1180, 500 + combo * 45);
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 1.38, now + 0.11);
+                    gain.gain.setValueAtTime(0.13, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                }
+
+                playRing() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(f, now + i * 0.035);
+                        gain.gain.setValueAtTime(0.09, now + i * 0.035);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.035 + 0.14);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + i * 0.035);
+                        osc.stop(now + i * 0.035 + 0.15);
+                    });
+                }
+
+                playNearMiss() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                }
+
+                playOver() {
+                    if (!this.enabled || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(62, now + 0.4);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.45);
+                }
+            }
+
+            /* ---------------------------------------------------------
+               3. MİNİMAL 3B MATRİS VE VEKTÖR MATEMATİĞİ
+               --------------------------------------------------------- */
+            const M4 = {
+                identity() {
+                    return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+                },
+                perspective(fovRad, aspect, near, far) {
+                    const f = 1 / Math.tan(fovRad / 2);
+                    const nf = 1 / (near - far);
+                    return new Float32Array([
+                        f / aspect, 0, 0, 0,
+                        0, f, 0, 0,
+                        0, 0, (far + near) * nf, -1,
+                        0, 0, (2 * far * near) * nf, 0
+                    ]);
+                },
+                multiply(a, b) {
+                    const o = new Float32Array(16);
+                    for (let i = 0; i < 4; i++) {
+                        for (let j = 0; j < 4; j++) {
+                            o[j * 4 + i] =
+                                a[0 * 4 + i] * b[j * 4 + 0] +
+                                a[1 * 4 + i] * b[j * 4 + 1] +
+                                a[2 * 4 + i] * b[j * 4 + 2] +
+                                a[3 * 4 + i] * b[j * 4 + 3];
+                        }
+                    }
+                    return o;
+                },
+                translate(x, y, z) {
+                    return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
+                },
+                scale(x, y, z) {
+                    return new Float32Array([x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]);
+                },
+                rotateX(a) {
+                    const c = Math.cos(a), s = Math.sin(a);
+                    return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
+                },
+                rotateY(a) {
+                    const c = Math.cos(a), s = Math.sin(a);
+                    return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
+                },
+                rotateZ(a) {
+                    const c = Math.cos(a), s = Math.sin(a);
+                    return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);
+                },
+                lookAt(eye, target, up) {
+                    let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+                    let zl = Math.hypot(zx, zy, zz) || 1;
+                    zx /= zl; zy /= zl; zz /= zl;
+
+                    let xx = up[1] * zz - up[2] * zy;
+                    let xy = up[2] * zx - up[0] * zz;
+                    let xz = up[0] * zy - up[1] * zx;
+                    let xl = Math.hypot(xx, xy, xz) || 1;
+                    xx /= xl; xy /= xl; xz /= xl;
+
+                    const yx = zy * xz - zz * xy;
+                    const yy = zz * xx - zx * xz;
+                    const yz = zx * xy - zy * xx;
+
+                    return new Float32Array([
+                        xx, yx, zx, 0,
+                        xy, yy, zy, 0,
+                        xz, yz, zz, 0,
+                        -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+                        -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+                        -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+                        1
+                    ]);
+                },
+                compose(tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+                    let m = M4.translate(tx, ty, tz);
+                    if (rz) m = M4.multiply(m, M4.rotateZ(rz));
+                    if (ry) m = M4.multiply(m, M4.rotateY(ry));
+                    if (rx) m = M4.multiply(m, M4.rotateX(rx));
+                    if (sx !== 1 || sy !== 1 || sz !== 1) m = M4.multiply(m, M4.scale(sx, sy, sz));
+                    return m;
+                },
+                project(p, vp, w, h) {
+                    const x = p[0], y = p[1], z = p[2];
+                    const clipX = vp[0]*x + vp[4]*y + vp[8]*z + vp[12];
+                    const clipY = vp[1]*x + vp[5]*y + vp[9]*z + vp[13];
+                    const clipW = vp[3]*x + vp[7]*y + vp[11]*z + vp[15];
+                    if (clipW <= 0.1) return null;
+                    const ndcX = clipX / clipW;
+                    const ndcY = clipY / clipW;
+                    return {
+                        x: (ndcX * 0.5 + 0.5) * w,
+                        y: (1 - (ndcY * 0.5 + 0.5)) * h,
+                        w: clipW
+                    };
+                }
+            };
+
+            /* ---------------------------------------------------------
+               4. DOM VE OYUN DEĞİŞKENLERİ
+               --------------------------------------------------------- */
+            const glCanvas = document.getElementById('glCanvas');
+            const overlayCanvas = document.getElementById('overlayCanvas');
+            const octx = overlayCanvas.getContext('2d');
+
+            const hud = document.getElementById('hud');
+            const hudScore = document.getElementById('hudScore');
+            const hudBest = document.getElementById('hudBest');
+            const hudCombo = document.getElementById('hudCombo');
+            const hudSpeed = document.getElementById('hudSpeed');
+            const hudAlt = document.getElementById('hudAlt');
+            const hudThemeBtn = document.getElementById('hudThemeBtn');
+            const hudThemeLabel = document.getElementById('hudThemeLabel');
+            const hudSoundBtn = document.getElementById('hudSoundBtn');
+            const hudSoundIcon = document.getElementById('hudSoundIcon');
+            const hudPauseBtn = document.getElementById('hudPauseBtn');
+
+            const btnLeft = document.getElementById('btnLeft');
+            const btnRight = document.getElementById('btnRight');
+            const btnSwing = document.getElementById('btnSwing');
+            const btnZip = document.getElementById('btnZip');
+            const zipFill = document.getElementById('zipFill');
+            const zipLabel = document.getElementById('zipLabel');
+
+            const menuOverlay = document.getElementById('menuOverlay');
+            const pauseOverlay = document.getElementById('pauseOverlay');
+            const gameOverOverlay = document.getElementById('gameOverOverlay');
+            const newRecordBadge = document.getElementById('newRecordBadge');
+            const overReason = document.getElementById('overReason');
+            const resScore = document.getElementById('resScore');
+            const resBest = document.getElementById('resBest');
+            const resCombo = document.getElementById('resCombo');
+            const resDist = document.getElementById('resDist');
+
+            const sound = new SoundEngine();
+
+            const BEST_KEY = 'orumcek_gece_3b_best';
+            const ZIP_COOLDOWN_MAX = 1.2; // Saniye (kısa ve akıcı bekleme)
+            const CORRIDOR_HALF = 22;
+
+            let viewW = window.innerWidth;
+            let viewH = window.innerHeight;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            let currentTheme = 'night';
+            let highScore = Number(localStorage.getItem(BEST_KEY)) || 0;
+            let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+
+            let lastTime = 0;
+            let worldTime = 0;
+            let shakeTime = 0;
+            let shakeMag = 0;
+
+            let score = 0;
+            let distance = 0;
+            let combo = 1;
+            let maxCombo = 1;
+            let comboTimer = 0;
+
+            // Girdi durumları (her zaman temiz sıfırlanır)
+            const input = {
+                left: false,
+                right: false,
+                swing: false,
+                dragSteer: 0
+            };
+
+            // Kahraman 3B fizik durumu
+            const hero = {
+                x: 0,
+                y: 24,
+                z: 0,
+                vx: 0,
+                vy: 2,
+                vz: -36, // -Z ileri yöndür
+                swinging: false,
+                anchor: null,
+                ropeLen: 26,
+                zipCooldown: 0,   // ASLA kalıcı kilit yok; her karede dt ile düşer
+                wasZipCooling: false,
+                zipFlashTimer: 0, // Çift mavi-beyaz ağ patlaması süresi
+                roll: 0
+            };
+
+            // Kamera
+            const cam = {
+                x: 0, y: 29, z: 22,
+                fov: 62 * Math.PI / 180,
+                roll: 0,
+                vp: M4.identity()
+            };
+
+            // Dünya nesneleri
+            let buildings = [];
+            let bridges = [];
+            let orbs = [];
+            let rings = [];
+            let drones = [];
+            let nextGenZ = 0;
+            let floatingTexts = [];
+            let speedLines = [];
+            let shockRings = [];
+
+            /* ---------------------------------------------------------
+               5. WEBGL 1.0 MOTORU (Prosedürel Doku + Shader)
+               --------------------------------------------------------- */
+            let gl = null;
+            let program = null;
+            let useFallback2D = false;
+            let locs = {};
+            let cubeBuf = null;
+            let winTextures = {};
+
+            function createShader(type, src) {
+                const s = gl.createShader(type);
+                gl.shaderSource(s, src);
+                gl.compileShader(s);
+                if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+                    gl.deleteShader(s);
+                    return null;
+                }
+                return s;
+            }
+
+            function buildWindowTexture(themeKey) {
+                const t = THEMES[themeKey];
+                const c = document.createElement('canvas');
+                c.width = 128;
+                c.height = 256;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = t.winBg;
+                ctx.fillRect(0, 0, c.width, c.height);
+
+                for (let y = 8; y < c.height - 8; y += 16) {
+                    for (let x = 8; x < c.width - 8; x += 14) {
+                        const r = Math.random();
+                        if (r < 0.44) {
+                            ctx.fillStyle = t.winColors[Math.floor(Math.random() * t.winColors.length)];
+                            ctx.globalAlpha = 0.55 + Math.random() * 0.45;
+                            ctx.fillRect(x, y, 8, 10);
+                        } else {
+                            ctx.fillStyle = '#020617';
+                            ctx.globalAlpha = 0.35;
+                            ctx.fillRect(x, y, 8, 10);
+                        }
+                    }
+                }
+                ctx.globalAlpha = 1;
+
+                const tex = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+                return tex;
+            }
+
+            function initWebGL() {
+                try {
+                    gl = glCanvas.getContext('webgl', { antialias: true, powerPreference: 'high-performance' }) ||
+                         glCanvas.getContext('experimental-webgl');
+                } catch (_) {
+                    gl = null;
+                }
+                if (!gl) {
+                    useFallback2D = true;
+                    return;
+                }
+
+                const vsSrc = `
+                    attribute vec3 aPos;
+                    attribute vec3 aNorm;
+                    attribute vec2 aUV;
+                    uniform mat4 uMVP;
+                    uniform mat4 uModel;
+                    varying vec3 vNorm;
+                    varying vec2 vUV;
+                    varying float vDepth;
+                    void main() {
+                        vec4 worldPos = uModel * vec4(aPos, 1.0);
+                        vec4 clipPos = uMVP * vec4(aPos, 1.0);
+                        gl_Position = clipPos;
+                        vNorm = mat3(uModel) * aNorm;
+                        vUV = aUV;
+                        vDepth = clipPos.z;
+                    }
+                `;
+
+                const fsSrc = `
+                    precision mediump float;
+                    varying vec3 vNorm;
+                    varying vec2 vUV;
+                    varying float vDepth;
+                    uniform vec3 uColor;
+                    uniform vec3 uFogColor;
+                    uniform float uFogDensity;
+                    uniform float uUseTex;
+                    uniform float uUnlit;
+                    uniform sampler2D uTex;
+                    void main() {
+                        vec3 base = uColor;
+                        if (uUseTex > 0.5) {
+                            vec3 tCol = texture2D(uTex, vUV).rgb;
+                            base = mix(base, tCol, 0.82);
+                        }
+                        if (uUnlit < 0.5) {
+                            vec3 n = normalize(vNorm);
+                            vec3 lightDir = normalize(vec3(0.45, 0.85, 0.55));
+                            float diff = max(dot(n, lightDir), 0.0);
+                            base *= (0.48 + diff * 0.62);
+                        }
+                        float fogFactor = 1.0 - exp(-pow(max(vDepth, 0.0) * uFogDensity, 1.65));
+                        fogFactor = clamp(fogFactor, 0.0, 1.0);
+                        gl_FragColor = vec4(mix(base, uFogColor, fogFactor), 1.0);
+                    }
+                `;
+
+                const vs = createShader(gl.VERTEX_SHADER, vsSrc);
+                const fs = createShader(gl.FRAGMENT_SHADER, fsSrc);
+                if (!vs || !fs) {
+                    useFallback2D = true;
+                    return;
+                }
+
+                program = gl.createProgram();
+                gl.attachShader(program, vs);
+                gl.attachShader(program, fs);
+                gl.linkProgram(program);
+                if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                    useFallback2D = true;
+                    return;
+                }
+
+                gl.useProgram(program);
+                locs = {
+                    aPos: gl.getAttribLocation(program, 'aPos'),
+                    aNorm: gl.getAttribLocation(program, 'aNorm'),
+                    aUV: gl.getAttribLocation(program, 'aUV'),
+                    uMVP: gl.getUniformLocation(program, 'uMVP'),
+                    uModel: gl.getUniformLocation(program, 'uModel'),
+                    uColor: gl.getUniformLocation(program, 'uColor'),
+                    uFogColor: gl.getUniformLocation(program, 'uFogColor'),
+                    uFogDensity: gl.getUniformLocation(program, 'uFogDensity'),
+                    uUseTex: gl.getUniformLocation(program, 'uUseTex'),
+                    uUnlit: gl.getUniformLocation(program, 'uUnlit'),
+                    uTex: gl.getUniformLocation(program, 'uTex')
+                };
+
+                // Birim küp: pozisyon (3) + normal (3) + uv (2) = 8 float
+                const v = [
+                    // Ön (+Z)
+                    -0.5,-0.5, 0.5,  0,0,1, 0,0,   0.5,-0.5, 0.5,  0,0,1, 1,0,   0.5, 0.5, 0.5,  0,0,1, 1,1,
+                    -0.5,-0.5, 0.5,  0,0,1, 0,0,   0.5, 0.5, 0.5,  0,0,1, 1,1,  -0.5, 0.5, 0.5,  0,0,1, 0,1,
+                    // Arka (-Z)
+                     0.5,-0.5,-0.5,  0,0,-1, 0,0, -0.5,-0.5,-0.5,  0,0,-1, 1,0, -0.5, 0.5,-0.5,  0,0,-1, 1,1,
+                     0.5,-0.5,-0.5,  0,0,-1, 0,0, -0.5, 0.5,-0.5,  0,0,-1, 1,1,  0.5, 0.5,-0.5,  0,0,-1, 0,1,
+                    // Sol (-X)
+                    -0.5,-0.5,-0.5, -1,0,0, 0,0,  -0.5,-0.5, 0.5, -1,0,0, 1,0,  -0.5, 0.5, 0.5, -1,0,0, 1,1,
+                    -0.5,-0.5,-0.5, -1,0,0, 0,0,  -0.5, 0.5, 0.5, -1,0,0, 1,1,  -0.5, 0.5,-0.5, -1,0,0, 0,1,
+                    // Sağ (+X)
+                     0.5,-0.5, 0.5,  1,0,0, 0,0,   0.5,-0.5,-0.5,  1,0,0, 1,0,   0.5, 0.5,-0.5,  1,0,0, 1,1,
+                     0.5,-0.5, 0.5,  1,0,0, 0,0,   0.5, 0.5,-0.5,  1,0,0, 1,1,   0.5, 0.5, 0.5,  1,0,0, 0,1,
+                    // Üst (+Y)
+                    -0.5, 0.5, 0.5,  0,1,0, 0,0,   0.5, 0.5, 0.5,  0,1,0, 1,0,   0.5, 0.5,-0.5,  0,1,0, 1,1,
+                    -0.5, 0.5, 0.5,  0,1,0, 0,0,   0.5, 0.5,-0.5,  0,1,0, 1,1,  -0.5, 0.5,-0.5,  0,1,0, 0,1,
+                    // Alt (-Y)
+                    -0.5,-0.5,-0.5,  0,-1,0, 0,0,  0.5,-0.5,-0.5,  0,-1,0, 1,0,  0.5,-0.5, 0.5,  0,-1,0, 1,1,
+                    -0.5,-0.5,-0.5,  0,-1,0, 0,0,  0.5,-0.5, 0.5,  0,-1,0, 1,1, -0.5,-0.5, 0.5,  0,-1,0, 0,1
+                ];
+                cubeBuf = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+
+                gl.enableVertexAttribArray(locs.aPos);
+                gl.vertexAttribPointer(locs.aPos, 3, gl.FLOAT, false, 32, 0);
+                gl.enableVertexAttribArray(locs.aNorm);
+                gl.vertexAttribPointer(locs.aNorm, 3, gl.FLOAT, false, 32, 12);
+                gl.enableVertexAttribArray(locs.aUV);
+                gl.vertexAttribPointer(locs.aUV, 2, gl.FLOAT, false, 32, 24);
+
+                gl.enable(gl.DEPTH_TEST);
+                winTextures.night = buildWindowTexture('night');
+                winTextures.sunset = buildWindowTexture('sunset');
+                winTextures.dawn = buildWindowTexture('dawn');
+            }
+
+            function drawBox(model, color, useTex = false, unlit = false) {
+                const mvp = M4.multiply(cam.vp, model);
+                gl.uniformMatrix4fv(locs.uMVP, false, mvp);
+                gl.uniformMatrix4fv(locs.uModel, false, model);
+                gl.uniform3fv(locs.uColor, color);
+                gl.uniform1f(locs.uUseTex, useTex ? 1.0 : 0.0);
+                gl.uniform1f(locs.uUnlit, unlit ? 1.0 : 0.0);
+                gl.drawArrays(gl.TRIANGLES, 0, 36);
+            }
+
+            // İki 3B nokta arasına gergin silindir/çubuk (ağ ipi) çizer
+            function drawBeam(p1, p2, thickness, color) {
+                const mx = (p1[0] + p2[0]) * 0.5;
+                const my = (p1[1] + p2[1]) * 0.5;
+                const mz = (p1[2] + p2[2]) * 0.5;
+                const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
+                const len = Math.hypot(dx, dy, dz);
+                if (len < 0.05) return;
+
+                const yaw = Math.atan2(dx, dz);
+                const horiz = Math.hypot(dx, dz);
+                const pitch = -Math.atan2(dy, horiz);
+
+                let m = M4.translate(mx, my, mz);
+                m = M4.multiply(m, M4.rotateY(yaw));
+                m = M4.multiply(m, M4.rotateX(pitch));
+                m = M4.multiply(m, M4.scale(thickness, thickness, len));
+                drawBox(m, color, false, true);
+            }
+
+            /* ---------------------------------------------------------
+               6. DÜNYA ÜRETİMİ VE BOYUTLANDIRMA
+               --------------------------------------------------------- */
+            function resize() {
+                viewW = window.innerWidth;
+                viewH = window.innerHeight;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                glCanvas.width = Math.floor(viewW * dpr);
+                glCanvas.height = Math.floor(viewH * dpr);
+                overlayCanvas.width = Math.floor(viewW * dpr);
+                overlayCanvas.height = Math.floor(viewH * dpr);
+                octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                if (gl) {
+                    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+                }
+            }
+
+            function initSpeedLines() {
+                speedLines = [];
+                for (let i = 0; i < 24; i++) {
+                    speedLines.push({
+                        angle: Math.random() * Math.PI * 2,
+                        dist: 0.25 + Math.random() * 0.45,
+                        len: 40 + Math.random() * 90,
+                        speed: 1.5 + Math.random() * 2.5
+                    });
+                }
+            }
+
+            function spawnSegment(zPos) {
+                // Sağ ve sol gökdelenler
+                [-1, 1].forEach(side => {
+                    const w = 14 + Math.random() * 14;
+                    const d = 22 + Math.random() * 16;
+                    const h = 42 + Math.random() * 58;
+                    const x = side * (CORRIDOR_HALF + w * 0.5 + Math.random() * 5);
+                    buildings.push({
+                        x, y: h * 0.5, z: zPos,
+                        w, h, d,
+                        side,
+                        hasAntenna: Math.random() < 0.5,
+                        hasNeon: Math.random() < 0.65,
+                        neonY: 22 + Math.random() * (h - 28),
+                        hasTank: Math.random() < 0.3
+                    });
+                });
+
+                // Binalar arası üst köprü (seyrek)
+                if (Math.abs(zPos) > 120 && Math.random() < 0.26) {
+                    bridges.push({
+                        x: 0,
+                        y: 18 + Math.random() * 18,
+                        z: zPos - 12,
+                        w: CORRIDOR_HALF * 2 + 4,
+                        h: 3.4,
+                        d: 6.5
+                    });
+                }
+
+                // Altın enerji küresi
+                if (Math.random() < 0.72) {
+                    orbs.push({
+                        x: (Math.random() - 0.5) * 20,
+                        y: 18 + Math.random() * 24,
+                        z: zPos - 14,
+                        collected: false,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+
+                // Neon hız halkası
+                if (Math.random() < 0.38) {
+                    rings.push({
+                        x: (Math.random() - 0.5) * 16,
+                        y: 22 + Math.random() * 20,
+                        z: zPos - 22,
+                        radius: 6.8,
+                        passed: false
+                    });
+                }
+
+                // Devriye dronu
+                if (Math.abs(zPos) > 110 && Math.random() < 0.42) {
+                    drones.push({
+                        baseX: (Math.random() - 0.5) * 12,
+                        x: 0,
+                        y: 16 + Math.random() * 26,
+                        z: zPos - 6,
+                        amp: 5 + Math.random() * 8,
+                        speed: 1.8 + Math.random() * 1.4,
+                        phase: Math.random() * Math.PI * 2,
+                        nearMissed: false
+                    });
+                }
+            }
+
+            function resetWorld() {
+                score = 0;
+                distance = 0;
+                combo = 1;
+                maxCombo = 1;
+                comboTimer = 0;
+                shakeTime = 0;
+
+                // Girdi ve ATIL bekleme süresi her başlangıçta temiz sıfırlanır
+                input.left = false;
+                input.right = false;
+                input.swing = false;
+                input.dragSteer = 0;
+
+                hero.x = 0;
+                hero.y = 26;
+                hero.z = 0;
+                hero.vx = 0;
+                hero.vy = 2;
+                hero.vz = -38;
+                hero.swinging = false;
+                hero.anchor = null;
+                hero.zipCooldown = 0;
+                hero.wasZipCooling = false;
+                hero.zipFlashTimer = 0;
+                hero.roll = 0;
+
+                cam.x = 0;
+                cam.y = 31;
+                cam.z = 22;
+                cam.roll = 0;
+
+                buildings = [];
+                bridges = [];
+                orbs = [];
+                rings = [];
+                drones = [];
+                floatingTexts = [];
+                shockRings = [];
+                nextGenZ = 40;
+
+                for (let i = 0; i < 16; i++) {
+                    spawnSegment(nextGenZ);
+                    nextGenZ -= 38;
+                }
+
+                updateHud();
+            }
+
+            /* ---------------------------------------------------------
+               7. AĞ / SALLAN VE ATIL (WEB ZIP) MEKANİKLERİ
+               --------------------------------------------------------- */
+            function findBestAnchor() {
+                let best = null;
+                let bestScore = Infinity;
+                for (const b of buildings) {
+                    const dz = hero.z - b.z;
+                    if (dz > 10 && dz < 88) {
+                        const wallX = b.side * (CORRIDOR_HALF - 0.8);
+                        const ay = Math.min(b.h - 2, Math.max(hero.y + 12, 34));
+                        const dx = Math.abs(wallX - hero.x);
+                        const s = Math.abs(dz - 42) + dx * 0.45;
+                        if (s < bestScore) {
+                            bestScore = s;
+                            best = { x: wallX, y: ay, z: b.z };
+                        }
+                    }
+                }
+                return best;
+            }
+
+            function startSwing() {
+                if (gameState !== 'playing') return;
+                if (hero.swinging) return;
+                const a = findBestAnchor();
+                if (!a) return;
+                hero.swinging = true;
+                hero.anchor = a;
+                hero.ropeLen = Math.max(18, Math.min(58, Math.hypot(hero.x - a.x, hero.y - a.y, hero.z - a.z)));
+                sound.playThwip();
+            }
+
+            function stopSwing() {
+                if (!hero.swinging) return;
+                hero.swinging = false;
+                hero.anchor = null;
+                hero.vy = Math.max(hero.vy, 11);
+                hero.vz = Math.min(hero.vz - 4, -34);
+            }
+
+            /**
+             * ATIL (Web Zip):
+             * - HTML disabled kullanılmaz.
+             * - Kalıcı boolean kilit yoktur.
+             * - Sadece dt ile her karede düşen zipCooldown kontrol edilir.
+             */
+            function triggerZip() {
+                sound.unlock();
+                if (gameState !== 'playing') return;
+                if (hero.zipCooldown > 0) return;
+
+                hero.zipCooldown = ZIP_COOLDOWN_MAX;
+                hero.wasZipCooling = true;
+                hero.zipFlashTimer = 0.28;
+                hero.swinging = false;
+                hero.anchor = null;
+
+                hero.vz = Math.min(hero.vz - 28, -68);
+                hero.vy = Math.max(hero.vy, 13);
+
+                sound.playZip();
+                shakeTime = 0.14;
+                shakeMag = 0.7;
+                shockRings.push({ x: viewW * 0.5, y: viewH * 0.52, r: 24, life: 0.35 });
+                floatingTexts.push({ x: viewW * 0.5, y: viewH * 0.38, text: 'ATIL!', color: '#38bdf8', life: 0.75 });
+            }
+
+            function shortenZipCooldown(amount) {
+                hero.zipCooldown = Math.max(0, hero.zipCooldown - amount);
+            }
+
+            /* ---------------------------------------------------------
+               8. OYUN DURUMU VE HUD
+               --------------------------------------------------------- */
+            function setTheme(themeKey) {
+                currentTheme = themeKey;
+                const t = THEMES[themeKey];
+                hudThemeLabel.textContent = t.name;
+                hudThemeBtn.firstChild.textContent = t.icon + ' ';
+                document.querySelectorAll('[data-theme]').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.theme === themeKey);
+                });
+            }
+
+            function startGame() {
+                sound.unlock();
+                resetWorld();
+                gameState = 'playing';
+                menuOverlay.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+                hud.classList.remove('hidden');
+                lastTime = performance.now();
+            }
+
+            function togglePause() {
+                if (gameState === 'playing') {
+                    gameState = 'paused';
+                    input.swing = false;
+                    input.left = false;
+                    input.right = false;
+                    stopSwing();
+                    sound.setWind(0, false);
+                    pauseOverlay.classList.remove('hidden');
+                } else if (gameState === 'paused') {
+                    gameState = 'playing';
+                    pauseOverlay.classList.add('hidden');
+                    lastTime = performance.now();
+                }
+            }
+
+            function endGame(reason) {
+                if (gameState === 'gameover') return;
+                gameState = 'gameover';
+                input.swing = false;
+                input.left = false;
+                input.right = false;
+                hero.swinging = false;
+                sound.setWind(0, false);
+                sound.playOver();
+                shakeTime = 0.32;
+                shakeMag = 1.4;
+
+                let isBest = false;
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem(BEST_KEY, String(highScore));
+                    isBest = true;
+                }
+
+                overReason.textContent = reason;
+                resScore.textContent = score;
+                resBest.textContent = highScore;
+                resCombo.textContent = `x${maxCombo}`;
+                resDist.textContent = `${distance}m`;
+                newRecordBadge.classList.toggle('hidden', !isBest);
+
+                hud.classList.add('hidden');
+                gameOverOverlay.classList.remove('hidden');
+            }
+
+            function goMenu() {
+                gameState = 'menu';
+                sound.setWind(0, false);
+                resetWorld();
+                hud.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+                menuOverlay.classList.remove('hidden');
+            }
+
+            function addCombo() {
+                combo = Math.min(15, combo + 1);
+                maxCombo = Math.max(maxCombo, combo);
+                comboTimer = 4.5;
+            }
+
+            function updateHud() {
+                hudScore.textContent = score;
+                hudBest.textContent = Math.max(highScore, score);
+                hudCombo.textContent = `x${combo}`;
+                hudSpeed.textContent = Math.round(Math.abs(hero.vz) * 2.2);
+                hudAlt.textContent = `${Math.max(0, Math.round(hero.y))}m`;
+
+                // ATIL butonu canlı dolum ve geri sayım (disabled YOK)
+                if (hero.zipCooldown > 0) {
+                    const pct = Math.max(0, Math.min(100, (1 - hero.zipCooldown / ZIP_COOLDOWN_MAX) * 100));
+                    btnZip.classList.add('recharging');
+                    zipFill.style.width = `${pct}%`;
+                    zipLabel.textContent = `${hero.zipCooldown.toFixed(1)}s`;
+                } else {
+                    if (hero.wasZipCooling) {
+                        hero.wasZipCooling = false;
+                        btnZip.classList.remove('ready-flash');
+                        void btnZip.offsetWidth;
+                        btnZip.classList.add('ready-flash');
+                    }
+                    btnZip.classList.remove('recharging');
+                    zipFill.style.width = '100%';
+                    zipLabel.textContent = 'ATIL';
+                }
+            }
+
+            /* ---------------------------------------------------------
+               9. FİZİK VE GÜNCELLEME DÖNGÜSÜ
+               --------------------------------------------------------- */
+            function update(dt) {
+                worldTime += dt;
+
+                // Menüde canlı 3B şehir turu
+                if (gameState === 'menu') {
+                    hero.z -= 20 * dt;
+                    hero.x = Math.sin(worldTime * 0.4) * 5;
+                    hero.y = 28 + Math.cos(worldTime * 0.5) * 3;
+                    while (nextGenZ > hero.z - 420) {
+                        spawnSegment(nextGenZ);
+                        nextGenZ -= 38;
+                    }
+                    buildings = buildings.filter(b => b.z < hero.z + 80);
+                    bridges = bridges.filter(b => b.z < hero.z + 80);
+                    orbs = orbs.filter(o => o.z < hero.z + 80);
+                    rings = rings.filter(r => r.z < hero.z + 80);
+                    drones = drones.filter(d => d.z < hero.z + 80);
+                    cam.x = hero.x * 0.6;
+                    cam.y = hero.y + 4;
+                    cam.z = hero.z + 22;
+                    cam.roll = Math.sin(worldTime * 0.4) * 0.04;
+                    return;
+                }
+
+                if (gameState !== 'playing') return;
+
+                // ATIL bekleme süresi her karede kesintisiz azalır
+                if (hero.zipCooldown > 0) {
+                    hero.zipCooldown = Math.max(0, hero.zipCooldown - dt);
+                }
+                if (hero.zipFlashTimer > 0) hero.zipFlashTimer = Math.max(0, hero.zipFlashTimer - dt);
+                if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+                if (combo > 1) {
+                    comboTimer -= dt;
+                    if (comboTimer <= 0) combo = 1;
+                }
+
+                // Yatay yönlendirme (A/D, Oklar, Butonlar, Sürükleme)
+                const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0) + input.dragSteer;
+                hero.vx += steer * 58 * dt;
+                hero.vx *= Math.pow(0.18, dt);
+
+                // Ağ / Sallan kontrolü
+                if (input.swing && !hero.swinging) startSwing();
+                if (!input.swing && hero.swinging) stopSwing();
+
+                // Yerçekimi
+                hero.vy -= 30 * dt;
+
+                // İleri konum
+                hero.x += hero.vx * dt;
+                hero.y += hero.vy * dt;
+                hero.z += hero.vz * dt;
+
+                // 3B sarkaç (pendulum) ağ fiziği
+                if (hero.swinging && hero.anchor) {
+                    const a = hero.anchor;
+                    const dx = hero.x - a.x, dy = hero.y - a.y, dz = hero.z - a.z;
+                    const dist = Math.hypot(dx, dy, dz) || 1;
+                    if (dist > hero.ropeLen) {
+                        const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+                        hero.x = a.x + nx * hero.ropeLen;
+                        hero.y = a.y + ny * hero.ropeLen;
+                        hero.z = a.z + nz * hero.ropeLen;
+                        const rv = hero.vx * nx + hero.vy * ny + hero.vz * nz;
+                        if (rv > 0) {
+                            hero.vx -= rv * nx;
+                            hero.vy -= rv * ny;
+                            hero.vz -= rv * nz;
+                        }
+                    }
+                    // İleri hızlanma desteği
+                    hero.vz -= 16 * dt;
+                    if (hero.z < a.z - 22 && hero.vy > 0) stopSwing();
+                }
+
+                // Doğal hız aralığı ve koridor duvar sınırı
+                hero.vz = Math.max(-78, Math.min(-30, hero.vz + (hero.vz < -42 ? 8 * dt : -2 * dt)));
+                hero.x = Math.max(-CORRIDOR_HALF + 2.8, Math.min(CORRIDOR_HALF - 2.8, hero.x));
+                hero.y = Math.min(62, hero.y);
+
+                // Ses rüzgarı
+                const speedNorm = Math.min(1, (Math.abs(hero.vz) - 28) / 48);
+                sound.setWind(speedNorm, true);
+
+                // Mesafe ve skor
+                const newDist = Math.max(0, Math.floor(-hero.z / 3));
+                if (newDist > distance) {
+                    score += (newDist - distance);
+                    distance = newDist;
+                }
+
+                // Yeni şehir segmentleri üret
+                while (nextGenZ > hero.z - 420) {
+                    spawnSegment(nextGenZ);
+                    nextGenZ -= 38;
+                }
+
+                // Altın enerji küreleri
+                for (const o of orbs) {
+                    if (o.collected) continue;
+                    if (Math.hypot(hero.x - o.x, hero.y - o.y, hero.z - o.z) < 4.5) {
+                        o.collected = true;
+                        addCombo();
+                        const pts = 25 * combo;
+                        score += pts;
+                        shortenZipCooldown(0.4);
+                        sound.playOrb(combo);
+                        floatingTexts.push({ x: viewW * 0.5, y: viewH * 0.34, text: `+${pts} KÜRE`, color: '#fbbf24', life: 0.7 });
+                    }
+                }
+
+                // Neon hız halkaları
+                for (const r of rings) {
+                    if (r.passed) continue;
+                    if (Math.abs(hero.z - r.z) < 3.6 && Math.hypot(hero.x - r.x, hero.y - r.y) < r.radius + 1.5) {
+                        r.passed = true;
+                        addCombo();
+                        const pts = 60 * combo;
+                        score += pts;
+                        hero.vz = Math.max(-80, hero.vz - 18);
+                        hero.vy = Math.max(hero.vy, 9);
+                        shortenZipCooldown(0.4);
+                        sound.playRing();
+                        shockRings.push({ x: viewW * 0.5, y: viewH * 0.5, r: 18, life: 0.4 });
+                        floatingTexts.push({ x: viewW * 0.5, y: viewH * 0.30, text: `HIZ +${pts}`, color: '#38bdf8', life: 0.8 });
+                    }
+                }
+
+                // Devriye dronları + YAKIN GEÇİŞ bonusu
+                for (const dr of drones) {
+                    dr.x = dr.baseX + Math.sin(worldTime * dr.speed + dr.phase) * dr.amp;
+                    const dist = Math.hypot(hero.x - dr.x, hero.y - dr.y, hero.z - dr.z);
+                    if (dist < 2.8) {
+                        endGame('Devriye dronuyla çarpıştın!');
+                        return;
+                    }
+                    if (!dr.nearMissed && hero.z < dr.z - 2 && dist < 8.5) {
+                        dr.nearMissed = true;
+                        score += 50;
+                        sound.playNearMiss();
+                        floatingTexts.push({ x: viewW * 0.5, y: viewH * 0.42, text: 'YAKIN GEÇİŞ +50', color: '#fb7185', life: 0.85 });
+                    }
+                }
+
+                // Eski nesneleri temizle
+                buildings = buildings.filter(b => b.z < hero.z + 65);
+                bridges = bridges.filter(b => b.z < hero.z + 65);
+                orbs = orbs.filter(o => !o.collected && o.z < hero.z + 45);
+                rings = rings.filter(r => r.z < hero.z + 45);
+                drones = drones.filter(d => d.z < hero.z + 45);
+
+                // Sis tabanına düşme
+                if (hero.y < 1.5) {
+                    endGame('Sis tabanına indin!');
+                    return;
+                }
+
+                // Kamera yumuşak takibi + yana yatma + dinamik FOV
+                const targetCamX = hero.x * 0.82;
+                const targetCamY = hero.y + 4.8;
+                const targetCamZ = hero.z + 18 + speedNorm * 4;
+                cam.x += (targetCamX - cam.x) * Math.min(1, dt * 8);
+                cam.y += (targetCamY - cam.y) * Math.min(1, dt * 7);
+                cam.z = targetCamZ;
+
+                const targetRoll = -hero.vx * 0.008;
+                cam.roll += (targetRoll - cam.roll) * Math.min(1, dt * 8);
+                hero.roll += (targetRoll * 1.4 - hero.roll) * Math.min(1, dt * 10);
+
+                const targetFov = (62 + speedNorm * 16) * Math.PI / 180;
+                cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 6);
+
+                // 2B efekt güncellemeleri
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    floatingTexts[i].y -= 48 * dt;
+                    floatingTexts[i].life -= dt;
+                    if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+                }
+                for (let i = shockRings.length - 1; i >= 0; i--) {
+                    shockRings[i].r += 420 * dt;
+                    shockRings[i].life -= dt;
+                    if (shockRings[i].life <= 0) shockRings.splice(i, 1);
+                }
+
+                updateHud();
+            }
+
+            /* ---------------------------------------------------------
+               10. ÇİZİM (WEBGL 1.0 + 2B OVERLAY + 2B YEDEK)
+               --------------------------------------------------------- */
+            function renderWebGL() {
+                const t = THEMES[currentTheme];
+                gl.clearColor(t.skyTop[0], t.skyTop[1], t.skyTop[2], 1);
+                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+                gl.uniform3fv(locs.uFogColor, t.fogColor);
+                gl.uniform1f(locs.uFogDensity, t.fogDensity);
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, winTextures[currentTheme]);
+                gl.uniform1i(locs.uTex, 0);
+
+                const sx = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag : 0;
+                const sy = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag : 0;
+
+                const proj = M4.perspective(cam.fov, viewW / Math.max(1, viewH), 0.5, 480);
+                const view = M4.multiply(
+                    M4.rotateZ(cam.roll),
+                    M4.lookAt([cam.x + sx, cam.y + sy, cam.z], [hero.x * 0.9, hero.y + 1.5, hero.z - 28], [0, 1, 0])
+                );
+                cam.vp = M4.multiply(proj, view);
+
+                // Gökyüzü Ay / Güneş diski (ufukta sabit)
+                drawBox(M4.compose(hero.x * 0.2, 68, hero.z - 290, 0, 0, 0, 34, 34, 2), t.moonColor, false, true);
+
+                // Ana cadde zemini
+                drawBox(M4.compose(0, -1, hero.z - 160, 0, 0, 0, CORRIDOR_HALF * 2.6, 2, 460), t.roadColor, false, false);
+
+                // Gökdelenler ve çatı detayları
+                for (const b of buildings) {
+                    drawBox(M4.compose(b.x, b.y, b.z, 0, 0, 0, b.w, b.h, b.d), t.bldgTint, true, false);
+                    if (b.hasNeon) {
+                        drawBox(M4.compose(b.x - b.side * (b.w * 0.5 + 0.12), b.neonY, b.z, 0, 0, 0, 0.35, 1.1, b.d * 0.9), t.neonColor, false, true);
+                    }
+                    if (b.hasAntenna) {
+                        drawBox(M4.compose(b.x, b.h + 7, b.z, 0, 0, 0, 0.45, 14, 0.45), [0.35, 0.4, 0.55], false, false);
+                        drawBox(M4.compose(b.x, b.h + 14.5, b.z, 0, 0, 0, 1.1, 1.1, 1.1), [0.96, 0.25, 0.38], false, true);
+                    }
+                    if (b.hasTank) {
+                        drawBox(M4.compose(b.x, b.h + 3, b.z, 0, 0, 0, 5, 5, 5), [0.22, 0.26, 0.36], false, false);
+                    }
+                }
+
+                // Üst köprüler
+                for (const br of bridges) {
+                    drawBox(M4.compose(br.x, br.y, br.z, 0, 0, 0, br.w, br.h, br.d), t.bldgTint, false, false);
+                    drawBox(M4.compose(br.x, br.y - 1.6, br.z, 0, 0, 0, br.w, 0.35, br.d + 0.2), t.neonColor, false, true);
+                }
+
+                // Altın enerji küreleri
+                for (const o of orbs) {
+                    if (o.collected) continue;
+                    const oy = o.y + Math.sin(worldTime * 4 + o.phase) * 0.9;
+                    drawBox(M4.compose(o.x, oy, o.z, worldTime * 2, worldTime * 2.5, 0, 2.1, 2.1, 2.1), [0.99, 0.78, 0.16], false, true);
+                }
+
+                // Neon hız halkaları (4 kenarlı ışıklı çerçeve)
+                for (const r of rings) {
+                    const col = r.passed ? [0.4, 0.45, 0.55] : t.neonColor;
+                    const s = r.radius;
+                    drawBox(M4.compose(r.x, r.y + s, r.z, 0, 0, 0, s * 2, 0.75, 0.75), col, false, true);
+                    drawBox(M4.compose(r.x, r.y - s, r.z, 0, 0, 0, s * 2, 0.75, 0.75), col, false, true);
+                    drawBox(M4.compose(r.x - s, r.y, r.z, 0, 0, 0, 0.75, s * 2, 0.75), col, false, true);
+                    drawBox(M4.compose(r.x + s, r.y, r.z, 0, 0, 0, 0.75, s * 2, 0.75), col, false, true);
+                }
+
+                // Devriye dronları
+                for (const dr of drones) {
+                    drawBox(M4.compose(dr.x, dr.y, dr.z, 0, worldTime * 2, 0, 2.8, 1.5, 2.8), [0.16, 0.2, 0.3], false, false);
+                    drawBox(M4.compose(dr.x, dr.y, dr.z + 1.5, 0, 0, 0, 1.2, 0.7, 0.4), [0.96, 0.22, 0.36], false, true);
+                }
+
+                // 3B Kahraman Modeli (Menüde gizli)
+                if (gameState !== 'menu') {
+                    const hRotX = Math.max(-0.45, Math.min(0.45, hero.vy * 0.015));
+                    // Gövde (kırmızı + lacivert)
+                    drawBox(M4.compose(hero.x, hero.y, hero.z, hRotX, 0, hero.roll, 1.3, 1.9, 0.85), [0.90, 0.14, 0.28], false, false);
+                    drawBox(M4.compose(hero.x, hero.y - 0.1, hero.z + 0.08, hRotX, 0, hero.roll, 0.85, 1.4, 0.85), [0.10, 0.24, 0.65], false, false);
+                    // Baş + parlayan beyaz göz vurguları
+                    drawBox(M4.compose(hero.x, hero.y + 1.35, hero.z - 0.1, hRotX, 0, hero.roll, 0.95, 0.95, 0.95), [0.92, 0.16, 0.30], false, false);
+                    drawBox(M4.compose(hero.x - 0.24, hero.y + 1.42, hero.z - 0.56, 0, 0, hero.roll, 0.26, 0.16, 0.1), [1, 1, 1], false, true);
+                    drawBox(M4.compose(hero.x + 0.24, hero.y + 1.42, hero.z - 0.56, 0, 0, hero.roll, 0.26, 0.16, 0.1), [1, 1, 1], false, true);
+                    // Bacaklar (arkaya savrulan)
+                    drawBox(M4.compose(hero.x - 0.42, hero.y - 1.35, hero.z + 0.65, 0.65, 0, hero.roll, 0.42, 1.5, 0.42), [0.10, 0.24, 0.65], false, false);
+                    drawBox(M4.compose(hero.x + 0.42, hero.y - 1.25, hero.z + 0.95, 0.85, 0, hero.roll, 0.42, 1.5, 0.42), [0.10, 0.24, 0.65], false, false);
+                    // Kollar
+                    const armZ = hero.swinging ? -0.9 : 0.3;
+                    drawBox(M4.compose(hero.x - 0.88, hero.y + 0.45, hero.z + armZ, hero.swinging ? -0.9 : 0.3, 0, hero.roll, 0.38, 1.35, 0.38), [0.92, 0.16, 0.30], false, false);
+                    drawBox(M4.compose(hero.x + 0.88, hero.y + 0.45, hero.z + armZ, hero.swinging ? -0.9 : 0.3, 0, hero.roll, 0.38, 1.35, 0.38), [0.92, 0.16, 0.30], false, false);
+
+                    // Ağ ipi (Sallanma)
+                    if (hero.swinging && hero.anchor) {
+                        drawBeam([hero.x, hero.y + 0.8, hero.z - 0.3], [hero.anchor.x, hero.anchor.y, hero.anchor.z], 0.26, [0.92, 0.97, 1.0]);
+                    }
+
+                    // ATIL çift mavi-beyaz ağ patlaması
+                    if (hero.zipFlashTimer > 0) {
+                        drawBeam([hero.x - 0.9, hero.y + 0.4, hero.z], [hero.x - 10, hero.y + 4, hero.z - 45], 0.28, [0.35, 0.88, 1.0]);
+                        drawBeam([hero.x + 0.9, hero.y + 0.4, hero.z], [hero.x + 10, hero.y + 4, hero.z - 45], 0.28, [0.92, 0.98, 1.0]);
+                    }
+                }
+            }
+
+            // WebGL yoksa 2B perspektif yedek çizim
+            function renderFallback2D() {
+                const t = THEMES[currentTheme];
+                const bg = octx.createLinearGradient(0, 0, 0, viewH);
+                bg.addColorStop(0, `rgb(${t.skyTop.map(v => Math.round(v*255)).join(',')})`);
+                bg.addColorStop(1, `rgb(${t.skyBot.map(v => Math.round(v*255)).join(',')})`);
+                octx.fillStyle = bg;
+                octx.fillRect(0, 0, viewW, viewH);
+            }
+
+            function renderOverlay() {
+                octx.clearRect(0, 0, viewW, viewH);
+                if (useFallback2D) renderFallback2D();
+                if (gameState !== 'playing') return;
+
+                // Hedef kilit elması
+                const anchor = hero.swinging ? hero.anchor : findBestAnchor();
+                if (anchor) {
+                    const p = M4.project([anchor.x, anchor.y, anchor.z], cam.vp, viewW, viewH);
+                    if (p) {
+                        const sz = hero.swinging ? 12 : 16 + Math.sin(worldTime * 8) * 3;
+                        octx.save();
+                        octx.translate(p.x, p.y);
+                        octx.rotate(Math.PI / 4);
+                        octx.strokeStyle = hero.swinging ? '#ffffff' : '#38bdf8';
+                        octx.lineWidth = 3;
+                        octx.strokeRect(-sz / 2, -sz / 2, sz, sz);
+                        octx.restore();
+                    }
+                }
+
+                // Hız çizgileri (yüksek hız veya ATIL sırasında)
+                const speedNorm = Math.min(1, (Math.abs(hero.vz) - 34) / 38);
+                if (speedNorm > 0.1 || hero.zipFlashTimer > 0) {
+                    const alpha = Math.min(0.55, speedNorm * 0.4 + (hero.zipFlashTimer > 0 ? 0.35 : 0));
+                    octx.strokeStyle = `rgba(186, 230, 253, ${alpha})`;
+                    octx.lineWidth = 2;
+                    const cx = viewW * 0.5, cy = viewH * 0.5;
+                    for (const l of speedLines) {
+                        const r1 = l.dist * Math.max(viewW, viewH) * 0.45;
+                        const r2 = r1 + l.len * (0.5 + speedNorm);
+                        octx.beginPath();
+                        octx.moveTo(cx + Math.cos(l.angle) * r1, cy + Math.sin(l.angle) * r1);
+                        octx.lineTo(cx + Math.cos(l.angle) * r2, cy + Math.sin(l.angle) * r2);
+                        octx.stroke();
+                    }
+                }
+
+                // Şok halkaları (ATIL / Hız halkası)
+                for (const sr of shockRings) {
+                    octx.save();
+                    octx.globalAlpha = Math.max(0, sr.life * 2);
+                    octx.strokeStyle = '#38bdf8';
+                    octx.lineWidth = 4;
+                    octx.beginPath();
+                    octx.arc(sr.x, sr.y, sr.r, 0, Math.PI * 2);
+                    octx.stroke();
+                    octx.restore();
+                }
+
+                // Yüzen puan yazıları
+                octx.font = '900 20px system-ui, sans-serif';
+                octx.textAlign = 'center';
+                for (const ft of floatingTexts) {
+                    octx.save();
+                    octx.globalAlpha = Math.max(0, ft.life);
+                    octx.fillStyle = ft.color;
+                    octx.fillText(ft.text, ft.x, ft.y);
+                    octx.restore();
+                }
+            }
+
+            function loop(now) {
+                const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+                lastTime = now;
+                update(dt);
+                if (!useFallback2D && gl) renderWebGL();
+                renderOverlay();
+                requestAnimationFrame(loop);
+            }
+
+            /* ---------------------------------------------------------
+               11. TEMİZ GİRDİ YÖNETİMİ (TAŞMA / TAKILMA YOK)
+               --------------------------------------------------------- */
+            function clearAllInputs() {
+                input.left = false;
+                input.right = false;
+                input.swing = false;
+                input.dragSteer = 0;
+                btnLeft.classList.remove('active-press');
+                btnRight.classList.remove('active-press');
+                btnSwing.classList.remove('active-press');
+                btnZip.classList.remove('active-press');
+            }
+
+            function bindHoldButton(btn, key) {
+                const down = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    sound.unlock();
+                    input[key] = true;
+                    btn.classList.add('active-press');
+                    if (key === 'swing') startSwing();
+                };
+                const up = (e) => {
+                    e.preventDefault();
+                    input[key] = false;
+                    btn.classList.remove('active-press');
+                    if (key === 'swing') stopSwing();
+                };
+                btn.addEventListener('pointerdown', down);
+                btn.addEventListener('pointerup', up);
+                btn.addEventListener('pointercancel', up);
+                btn.addEventListener('pointerleave', up);
+            }
+
+            bindHoldButton(btnLeft, 'left');
+            bindHoldButton(btnRight, 'right');
+            bindHoldButton(btnSwing, 'swing');
+
+            // ATIL butonu: sadece triggerZip çağırır, asla kilitlenmez
+            btnZip.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                btnZip.classList.add('active-press');
+                triggerZip();
+            });
+            ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => {
+                btnZip.addEventListener(ev, () => btnZip.classList.remove('active-press'));
+            });
+
+            // Kanvas üzerinde dokunma/fare: sol tık ağ, sağ tık ATIL, yatay sürükleme yön
+            let dragging = false;
+            let lastDragX = 0;
+            glCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+            glCanvas.addEventListener('pointerdown', (e) => {
+                if (gameState !== 'playing') return;
+                sound.unlock();
+                if (e.button === 2) {
+                    triggerZip();
+                    return;
+                }
+                dragging = true;
+                lastDragX = e.clientX;
+                input.swing = true;
+                startSwing();
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!dragging || gameState !== 'playing') return;
+                const dx = e.clientX - lastDragX;
+                lastDragX = e.clientX;
+                input.dragSteer = Math.max(-1.2, Math.min(1.2, dx * 0.08));
+            });
+            window.addEventListener('pointerup', () => {
+                dragging = false;
+                input.dragSteer = 0;
+                if (input.swing) {
+                    input.swing = false;
+                    stopSwing();
+                }
+            });
+
+            // Klavye kontrolleri
+            window.addEventListener('keydown', (e) => {
+                if (['Space', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                    e.preventDefault();
+                }
+                if (e.code === 'KeyP' || e.code === 'Escape') {
+                    if (gameState === 'playing' || gameState === 'paused') togglePause();
+                    return;
+                }
+                if (gameState !== 'playing') return;
+
+                sound.unlock();
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = true;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = true;
+                if ((e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
+                    input.swing = true;
+                    startSwing();
+                }
+                if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') && !e.repeat) {
+                    triggerZip();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = false;
+                if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = false;
+                if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
+                    input.swing = false;
+                    stopSwing();
+                }
+            });
+
+            window.addEventListener('blur', clearAllInputs);
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) clearAllInputs();
+            });
+
+            // Menü & HUD butonları
+            document.querySelectorAll('[data-theme]').forEach(btn => {
+                btn.addEventListener('click', () => setTheme(btn.dataset.theme));
+            });
+            hudThemeBtn.addEventListener('click', () => {
+                const idx = (THEME_ORDER.indexOf(currentTheme) + 1) % THEME_ORDER.length;
+                setTheme(THEME_ORDER[idx]);
+            });
+            hudSoundBtn.addEventListener('click', () => {
+                sound.unlock();
+                const on = sound.toggle();
+                hudSoundIcon.textContent = on ? '🔊' : '🔇';
+            });
+            hudPauseBtn.addEventListener('click', togglePause);
+
+            document.getElementById('playBtn').addEventListener('click', startGame);
+            document.getElementById('retryBtn').addEventListener('click', startGame);
+            document.getElementById('pauseRestartBtn').addEventListener('click', startGame);
+            document.getElementById('resumeBtn').addEventListener('click', togglePause);
+            document.getElementById('pauseMenuBtn').addEventListener('click', goMenu);
+            document.getElementById('menuBtn').addEventListener('click', goMenu);
+
+            window.addEventListener('resize', resize);
+
+            // Başlangıç
+            resize();
+            initWebGL();
+            initSpeedLines();
+            setTheme('night');
+            resetWorld();
+            lastTime = performance.now();
+            requestAnimationFrame(loop);
+        })();
+    </script>
+</body>
+</html>
